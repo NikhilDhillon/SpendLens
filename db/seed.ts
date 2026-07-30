@@ -2,6 +2,7 @@ import { getDb } from "./index";
 import { accounts, plaidItems, transactions, users } from "./schema";
 import { demoAccounts, demoTransactions } from "@/lib/demo-data";
 import type { SpendLensUser } from "@/lib/auth";
+import { eq } from "drizzle-orm";
 
 const DEMO_ITEM_TD = "item-demo-td";
 const DEMO_ITEM_EQ = "item-demo-eq";
@@ -23,7 +24,12 @@ export async function ensureUserSeeded(user: SpendLensUser) {
       },
     });
 
-  if (process.env.NODE_ENV === "production") return;
+  const existingTransactions = await db
+    .select({ id: transactions.id })
+    .from(transactions)
+    .where(eq(transactions.userId, user.id))
+    .limit(1);
+  if (existingTransactions.length > 0) return;
 
   const now = new Date().toISOString();
   await db
@@ -56,7 +62,7 @@ export async function ensureUserSeeded(user: SpendLensUser) {
     .insert(accounts)
     .values(
       demoAccounts.map((account) => ({
-        id: account.id,
+        id: `${user.id}:${account.id}`,
         userId: user.id,
         plaidItemId:
           account.institutionShort === "EQ"
@@ -79,6 +85,8 @@ export async function ensureUserSeeded(user: SpendLensUser) {
 
   const seededTransactions = demoTransactions.map((transaction) => ({
     ...transaction,
+    id: `${user.id}:${transaction.id}`,
+    accountId: `${user.id}:${transaction.accountId}`,
     userId: user.id,
     plaidTransactionId: transaction.id,
   }));
