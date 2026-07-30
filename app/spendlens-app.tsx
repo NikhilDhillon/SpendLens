@@ -45,7 +45,14 @@ import {
   WalletCards,
   X,
 } from "lucide-react";
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import {
+  FormEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import { PlaidLinkButton } from "@/app/plaid-link-button";
 import {
   categoryColors,
   demoAccounts,
@@ -104,32 +111,39 @@ export function SpendLensApp({
     initialDisplayName.split(" ")[0] || "Nikhil",
   );
 
-  useEffect(() => {
-    let active = true;
-
-    fetch("/api/finance")
-      .then(async (response) => {
-        if (!response.ok) throw new Error("Unable to load saved financial data");
-        return response.json() as Promise<{
-          user: { displayName: string };
-          accounts: Account[];
-          transactions: Transaction[];
-        }>;
-      })
-      .then((payload) => {
-        if (!active) return;
-        setDisplayName(payload.user.displayName.split(" ")[0] || "Nikhil");
-        setAccounts(payload.accounts);
-        setTransactions(payload.transactions);
-      })
-      .catch(() => {
-        // The built-in Sandbox dataset keeps the preview useful offline.
-      });
-
-    return () => {
-      active = false;
+  const refreshFinancialData = useCallback(async () => {
+    const response = await fetch("/api/finance");
+    if (!response.ok) throw new Error("Unable to load saved financial data");
+    const payload = (await response.json()) as {
+      user: { displayName: string };
+      accounts: Account[];
+      transactions: Transaction[];
     };
+    setDisplayName(payload.user.displayName.split(" ")[0] || "Nikhil");
+    setAccounts(payload.accounts);
+    setTransactions(payload.transactions);
   }, []);
+
+  useEffect(() => {
+    void refreshFinancialData().catch(() => {
+        // The built-in Sandbox dataset keeps the preview useful offline.
+    });
+  }, [refreshFinancialData]);
+
+  async function syncAccounts() {
+    showToast("Syncing connected accounts…");
+    try {
+      const response = await fetch("/api/plaid/sync", { method: "POST" });
+      if (!response.ok) {
+        const payload = (await response.json()) as { error?: string };
+        throw new Error(payload.error ?? "Unable to sync accounts");
+      }
+      await refreshFinancialData();
+      showToast("All accounts are up to date");
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "Sync failed");
+    }
+  }
 
   const summary = useMemo(
     () => calculateMonthlySummary(transactions, month),
@@ -192,7 +206,7 @@ export function SpendLensApp({
     });
   }
 
-  function connectDemoInstitution(institution: "rbc" | "scotia") {
+  async function connectDemoInstitution(institution: "rbc" | "scotia") {
     const isRbc = institution === "rbc";
     const nextAccount: Account = {
       id: isRbc ? "acc-rbc-chequing" : "acc-scotia-chequing",
@@ -208,11 +222,20 @@ export function SpendLensApp({
       lastSynced: "Just now",
     };
 
-    if (accounts.some((account) => account.id === nextAccount.id)) {
-      showToast(`${nextAccount.institution} is already connected`);
-    } else {
-      setAccounts((current) => [...current, nextAccount]);
+    try {
+      const response = await fetch("/api/plaid/demo-connect", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ institution }),
+      });
+      if (!response.ok) throw new Error("Unable to save Sandbox connection");
+      await refreshFinancialData();
       showToast(`${nextAccount.institution} connected in Sandbox`);
+    } catch {
+      if (!accounts.some((account) => account.id === nextAccount.id)) {
+        setAccounts((current) => [...current, nextAccount]);
+      }
+      showToast(`${nextAccount.institution} connected in local preview`);
     }
     setShowConnect(false);
   }
@@ -268,7 +291,7 @@ export function SpendLensApp({
             <AccountsView
               accounts={accounts}
               onConnect={() => setShowConnect(true)}
-              onSync={() => showToast("All accounts are up to date")}
+              onSync={() => void syncAccounts()}
             />
           )}
           {view === "ask" && (
@@ -291,7 +314,13 @@ export function SpendLensApp({
       {showConnect && (
         <ConnectModal
           onClose={() => setShowConnect(false)}
-          onConnect={connectDemoInstitution}
+          onConnect={(institution) => void connectDemoInstitution(institution)}
+          onPlaidConnected={() => {
+            void refreshFinancialData();
+            setShowConnect(false);
+            showToast("Institution connected through Plaid Sandbox");
+          }}
+          onError={showToast}
         />
       )}
       {selectedTransaction && (
@@ -1007,25 +1036,43 @@ function AskView({
   ]);
   const [thinking, setThinking] = useState(false);
 
-  function ask(value: string) {
+  async function ask(value: string) {
     const trimmed = value.trim();
     if (!trimmed || thinking) return;
     setMessages((current) => [...current, { role: "user", text: trimmed }]);
     setQuestion("");
     setThinking(true);
-    window.setTimeout(() => {
+    try {
+      const response = await fetch("/api/ai/ask", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ question: trimmed, month }),
+      });
+      const payload = (await response.json()) as {
+        answer?: string;
+        error?: string;
+      };
+      if (!response.ok || !payload.answer) {
+        throw new Error(payload.error ?? "Unable to answer");
+      }
+      setMessages((current) => [
+        ...current,
+        { role: "assistant", text: payload.answer! },
+      ]);
+    } catch {
       const answer = answerFinancialQuestion(trimmed, transactions, month);
       setMessages((current) => [
         ...current,
         { role: "assistant", text: answer },
       ]);
+    } finally {
       setThinking(false);
-    }, 650);
+    }
   }
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    ask(question);
+    void ask(question);
   }
 
   return (
@@ -1042,7 +1089,7 @@ function AskView({
         </p>
         <div className="suggestion-list">
           {suggestedQuestions.map((suggestion) => (
-            <button key={suggestion} onClick={() => ask(suggestion)}>
+            <button key={suggestion} onClick={() => void ask(suggestion)}>
               <MessageCircleMore size={16} />
               {suggestion}
               <ArrowUpRight size={15} />
@@ -1243,9 +1290,13 @@ function SettingsView({
 function ConnectModal({
   onClose,
   onConnect,
+  onPlaidConnected,
+  onError,
 }: {
   onClose: () => void;
   onConnect: (institution: "rbc" | "scotia") => void;
+  onPlaidConnected: () => void;
+  onError: (message: string) => void;
 }) {
   return (
     <div className="modal-layer" role="presentation">
@@ -1267,6 +1318,10 @@ function ConnectModal({
           </button>
         </div>
         <div className="institution-options">
+          <PlaidLinkButton
+            onConnected={onPlaidConnected}
+            onError={onError}
+          />
           <button onClick={() => onConnect("rbc")}>
             <span style={{ background: "#1d55a5" }}>RBC</span>
             <div>

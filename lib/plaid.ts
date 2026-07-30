@@ -1,0 +1,219 @@
+import { env } from "cloudflare:workers";
+import {
+  Configuration,
+  CountryCode,
+  PlaidApi,
+  PlaidEnvironments,
+  Products,
+  type AccountBase,
+  type LinkTokenCreateRequest,
+  type Transaction as PlaidTransaction,
+} from "plaid";
+
+export function isPlaidConfigured() {
+  return Boolean(env.PLAID_CLIENT_ID && env.PLAID_SECRET);
+}
+
+export function getPlaidClient() {
+  if (!env.PLAID_CLIENT_ID || !env.PLAID_SECRET) {
+    throw new Error("Plaid Sandbox credentials are not configured");
+  }
+
+  return new PlaidApi(
+    new Configuration({
+      basePath: PlaidEnvironments.sandbox,
+      baseOptions: {
+        headers: {
+          "PLAID-CLIENT-ID": env.PLAID_CLIENT_ID,
+          "PLAID-SECRET": env.PLAID_SECRET,
+          "Plaid-Version": "2020-09-14",
+        },
+      },
+    }),
+  );
+}
+
+export async function createPlaidLinkToken(userId: string) {
+  const client = getPlaidClient();
+  const request: LinkTokenCreateRequest = {
+    client_name: "SpendLens",
+    language: "en",
+    country_codes: [CountryCode.Ca],
+    products: [Products.Transactions],
+    user: {
+      client_user_id: await safePlaidUserId(userId),
+    },
+    transactions: {
+      days_requested: 730,
+    },
+  };
+  if (env.PLAID_WEBHOOK_URL) request.webhook = env.PLAID_WEBHOOK_URL;
+
+  const response = await client.linkTokenCreate(request);
+  return response.data.link_token;
+}
+
+export function mapPlaidAccount(
+  account: AccountBase,
+  context: {
+    userId: string;
+    itemId: string;
+    institutionName: string;
+    institutionShort: string;
+    color: string;
+    syncedAt: string;
+  },
+) {
+  const type = mapAccountType(account.type, account.subtype);
+  const currentBalance = account.balances.current ?? 0;
+
+  return {
+    id: `${context.userId}:${account.account_id}`,
+    userId: context.userId,
+    plaidItemId: context.itemId,
+    plaidAccountId: account.account_id,
+    institutionName: context.institutionName,
+    institutionShort: context.institutionShort,
+    name: account.name,
+    mask: account.mask ?? "••••",
+    type,
+    balance: type === "credit" ? -Math.abs(currentBalance) : currentBalance,
+    available: account.balances.available,
+    currency:
+      account.balances.iso_currency_code ??
+      account.balances.unofficial_currency_code ??
+      "CAD",
+    color: context.color,
+    lastSyncedAt: context.syncedAt,
+    updatedAt: context.syncedAt,
+  };
+}
+
+export function mapPlaidTransaction(
+  transaction: PlaidTransaction,
+  userId: string,
+  categoryOverride?: string,
+) {
+  const merchant = transaction.merchant_name ?? transaction.name;
+  const category =
+    categoryOverride ?? mapPlaidCategory(transaction, transaction.name);
+  const visual = merchantVisual(merchant);
+
+  return {
+    id: `${userId}:${transaction.transaction_id}`,
+    userId,
+    accountId: `${userId}:${transaction.account_id}`,
+    plaidTransactionId: transaction.transaction_id,
+    pendingTransactionId: transaction.pending_transaction_id,
+    date: transaction.date,
+    authorizedDate: transaction.authorized_date,
+    merchant,
+    description: transaction.original_description ?? transaction.name,
+    category,
+    amount: -transaction.amount,
+    status: transaction.pending ? "pending" : "posted",
+    excluded: shouldExcludeTransaction(category, transaction.name),
+    logoText: visual.text,
+    logoColor: visual.color,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export function institutionVisual(name: string) {
+  const normalized = name.toLowerCase();
+  if (normalized.includes("royal bank") || normalized.includes("rbc")) {
+    return { short: "RBC", color: "#1d55a5" };
+  }
+  if (normalized.includes("scotia")) {
+    return { short: "S", color: "#d94c45" };
+  }
+  if (normalized.includes("td")) {
+    return { short: "TD", color: "#167a53" };
+  }
+  if (normalized.includes("eq")) {
+    return { short: "EQ", color: "#8557a6" };
+  }
+  const words = name.split(/\s+/).filter(Boolean);
+  return {
+    short: words
+      .slice(0, 2)
+      .map((word) => word[0])
+      .join("")
+      .toUpperCase(),
+    color: "#346b55",
+  };
+}
+
+function mapAccountType(type: string, subtype: string | null) {
+  if (type === "credit") return "credit";
+  if (subtype === "savings") return "savings";
+  return "chequing";
+}
+
+function mapPlaidCategory(transaction: PlaidTransaction, description: string) {
+  const primary = transaction.personal_finance_category?.primary ?? "";
+  const detailed = transaction.personal_finance_category?.detailed ?? "";
+
+  if (primary === "INCOME") return "Income";
+  if (primary.startsWith("TRANSFER")) return "Transfer";
+  if (primary === "RENT_AND_UTILITIES") {
+    return detailed.includes("RENT") ? "Housing" : "Utilities";
+  }
+  if (primary === "FOOD_AND_DRINK") {
+    return detailed.includes("GROCER") ? "Groceries" : "Dining";
+  }
+  if (primary === "TRANSPORTATION") return "Transport";
+  if (primary === "TRAVEL") return "Travel";
+  if (primary === "MEDICAL") return "Health";
+  if (primary === "ENTERTAINMENT") return "Subscriptions";
+  if (
+    primary === "GENERAL_MERCHANDISE" ||
+    primary === "HOME_IMPROVEMENT" ||
+    primary === "PERSONAL_CARE"
+  ) {
+    return "Shopping";
+  }
+  if (/payroll|deposit|interest/i.test(description)) return "Income";
+  if (/payment|transfer/i.test(description)) return "Transfer";
+  return "Shopping";
+}
+
+function shouldExcludeTransaction(category: string, description: string) {
+  return (
+    category === "Transfer" ||
+    /credit card payment|payment thank you|internal transfer/i.test(description)
+  );
+}
+
+function merchantVisual(merchant: string) {
+  const palette = [
+    "#376b55",
+    "#2b6385",
+    "#8a5f3d",
+    "#7f557f",
+    "#95534d",
+    "#596a3c",
+  ];
+  const words = merchant.split(/\s+/).filter(Boolean);
+  const text = words
+    .slice(0, 2)
+    .map((word) => word[0])
+    .join("")
+    .toUpperCase();
+  const hash = [...merchant].reduce(
+    (total, character) => total + character.charCodeAt(0),
+    0,
+  );
+  return { text, color: palette[hash % palette.length] };
+}
+
+async function safePlaidUserId(userId: string) {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(userId),
+  );
+  return [...new Uint8Array(digest)]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("")
+    .slice(0, 48);
+}
