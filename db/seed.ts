@@ -23,6 +23,8 @@ export async function ensureUserSeeded(user: SpendLensUser) {
       },
     });
 
+  if (process.env.NODE_ENV === "production") return;
+
   const now = new Date().toISOString();
   await db
     .insert(plaidItems)

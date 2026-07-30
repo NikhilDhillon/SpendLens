@@ -53,7 +53,7 @@ activities.
 | Area | Choice |
 | --- | --- |
 | Web application | Next.js and TypeScript |
-| Styling | Tailwind CSS |
+| Styling | Responsive CSS design system |
 | Database | Cloudflare D1 |
 | Data access | Drizzle ORM |
 | Authentication | Platform-managed Sign in with ChatGPT |
@@ -61,8 +61,8 @@ activities.
 | AI integration | Vercel AI SDK with a server-side model provider |
 | Validation | Zod |
 | Charts | Recharts |
-| Unit/integration tests | Vitest |
-| Browser tests | Playwright |
+| Unit/integration tests | Node test runner and route smoke tests |
+| Browser checks | Local app preview |
 | Deployment | OpenAI Sites |
 
 The AI provider should remain configurable. Model calls must be made from the
@@ -76,7 +76,7 @@ flowchart LR
     Web --> Auth["Authentication"]
     Web --> API["Authenticated server routes"]
     API --> Plaid["Plaid Sandbox"]
-    API --> DB["PostgreSQL"]
+    API --> DB["Cloudflare D1"]
     Plaid --> Webhook["Plaid webhook endpoint"]
     Webhook --> Sync["Transaction sync service"]
     Sync --> DB

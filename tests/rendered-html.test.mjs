@@ -35,3 +35,35 @@ test("keeps financial credentials out of browser code", async () => {
   );
   assert.doesNotMatch(dashboard, /user_good|pass_good/);
 });
+
+test("implements secure Plaid and constrained AI server flows", async () => {
+  const [exchangeRoute, syncService, tokenCrypto, agent, aiRoute] =
+    await Promise.all([
+      readProjectFile("app/api/plaid/exchange/route.ts"),
+      readProjectFile("lib/plaid-sync.ts"),
+      readProjectFile("lib/token-crypto.ts"),
+      readProjectFile("lib/spendlens-agent.ts"),
+      readProjectFile("app/api/ai/ask/route.ts"),
+    ]);
+
+  assert.match(exchangeRoute, /itemPublicTokenExchange/);
+  assert.match(exchangeRoute, /encryptToken/);
+  assert.match(syncService, /transactionsSync/);
+  assert.match(syncService, /next_cursor/);
+  assert.match(tokenCrypto, /AES-GCM/);
+  assert.match(agent, /ToolLoopAgent/);
+  assert.match(agent, /getMonthlySummary/);
+  assert.match(agent, /findTransactions/);
+  assert.match(aiRoute, /requireApiUser/);
+  assert.doesNotMatch(agent, /accessTokenEncrypted|PLAID_SECRET/);
+});
+
+test("ships a complete social sharing card", async () => {
+  const layout = await readProjectFile("app/layout.tsx");
+  const card = await readFile(new URL("public/og.png", projectRoot));
+
+  assert.match(layout, /summary_large_image/);
+  assert.match(layout, /1200/);
+  assert.match(layout, /630/);
+  assert.ok(card.byteLength > 50_000);
+});

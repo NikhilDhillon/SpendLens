@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   usePlaidLink,
   type PlaidLinkOnSuccessMetadata,
@@ -17,8 +17,6 @@ export function PlaidLinkButton({
   const [token, setToken] = useState<string | null>(null);
   const [mode, setMode] = useState<"loading" | "demo" | "plaid">("loading");
   const [connecting, setConnecting] = useState(false);
-  const onErrorRef = useRef(onError);
-  onErrorRef.current = onError;
 
   useEffect(() => {
     let active = true;
@@ -38,14 +36,14 @@ export function PlaidLinkButton({
       .catch((error: unknown) => {
         if (!active) return;
         setMode("demo");
-        onErrorRef.current(
+        onError(
           error instanceof Error ? error.message : "Plaid is unavailable",
         );
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [onError]);
 
   const { open, ready } = usePlaidLink({
     token,

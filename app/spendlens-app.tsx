@@ -20,10 +20,8 @@ import {
   Building2,
   Check,
   ChevronDown,
-  ChevronLeft,
   ChevronRight,
   CircleDollarSign,
-  CreditCard,
   HelpCircle,
   Landmark,
   LayoutDashboard,
@@ -125,10 +123,26 @@ export function SpendLensApp({
   }, []);
 
   useEffect(() => {
-    void refreshFinancialData().catch(() => {
+    void fetch("/api/finance")
+      .then(async (response) => {
+        if (!response.ok) {
+          throw new Error("Unable to load saved financial data");
+        }
+        return response.json() as Promise<{
+          user: { displayName: string };
+          accounts: Account[];
+          transactions: Transaction[];
+        }>;
+      })
+      .then((payload) => {
+        setDisplayName(payload.user.displayName.split(" ")[0] || "Nikhil");
+        setAccounts(payload.accounts);
+        setTransactions(payload.transactions);
+      })
+      .catch(() => {
         // The built-in Sandbox dataset keeps the preview useful offline.
-    });
-  }, [refreshFinancialData]);
+      });
+  }, []);
 
   async function syncAccounts() {
     showToast("Syncing connected accounts…");
@@ -145,6 +159,28 @@ export function SpendLensApp({
     }
   }
 
+  async function disconnectAccount(account: Account) {
+    const confirmed = window.confirm(
+      `Disconnect ${account.institution}? All locally imported accounts and transactions for this connection will be removed.`,
+    );
+    if (!confirmed) return;
+    try {
+      const response = await fetch("/api/plaid/disconnect", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ accountId: account.id }),
+      });
+      const payload = (await response.json()) as { error?: string };
+      if (!response.ok) {
+        throw new Error(payload.error ?? "Unable to disconnect account");
+      }
+      await refreshFinancialData();
+      showToast(`${account.institution} disconnected`);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "Disconnect failed");
+    }
+  }
+
   const summary = useMemo(
     () => calculateMonthlySummary(transactions, month),
     [transactions, month],
@@ -157,8 +193,8 @@ export function SpendLensApp({
     () => spendingTimeline(transactions, month),
     [transactions, month],
   );
-  const visibleTransactions = useMemo(() => {
-    return transactionsForMonth(transactions, month).filter((transaction) => {
+  const visibleTransactions = transactionsForMonth(transactions, month).filter(
+    (transaction) => {
       const matchesSearch =
         !searchTerm ||
         transaction.merchant.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -172,18 +208,18 @@ export function SpendLensApp({
         accountFilter === "All accounts" ||
         transaction.accountId === accountFilter;
       return matchesSearch && matchesCategory && matchesAccount;
-    });
-  }, [transactions, month, searchTerm, categoryFilter, accountFilter]);
+    },
+  );
 
   function navigate(nextView: View) {
     setView(nextView);
     setShowMobileNav(false);
   }
 
-  function showToast(message: string) {
+  const showToast = useCallback((message: string) => {
     setToast(message);
     window.setTimeout(() => setToast(null), 2600);
-  }
+  }, []);
 
   function updateCategory(transactionId: string, category: string) {
     setTransactions((current) =>
@@ -292,6 +328,7 @@ export function SpendLensApp({
               accounts={accounts}
               onConnect={() => setShowConnect(true)}
               onSync={() => void syncAccounts()}
+              onDisconnect={(account) => void disconnectAccount(account)}
             />
           )}
           {view === "ask" && (
@@ -939,10 +976,12 @@ function AccountsView({
   accounts,
   onConnect,
   onSync,
+  onDisconnect,
 }: {
   accounts: Account[];
   onConnect: () => void;
   onSync: () => void;
+  onDisconnect: (account: Account) => void;
 }) {
   return (
     <>
@@ -987,7 +1026,12 @@ function AccountsView({
                 <strong>{account.institution}</strong>
                 <span>{account.name}</span>
               </div>
-              <button className="ghost-icon" aria-label="Account options">
+              <button
+                className="ghost-icon"
+                aria-label={`Disconnect ${account.institution}`}
+                title="Disconnect institution"
+                onClick={() => onDisconnect(account)}
+              >
                 <MoreHorizontal size={18} />
               </button>
             </div>
