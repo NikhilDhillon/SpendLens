@@ -1,0 +1,45 @@
+export type AccountType = "chequing" | "savings" | "credit";
+
+export type Account = {
+  id: string;
+  institution: string;
+  institutionShort: string;
+  name: string;
+  mask: string;
+  type: AccountType;
+  balance: number;
+  available?: number;
+  currency: "CAD" | "USD";
+  color: string;
+  lastSynced: string;
+};
+
+export type TransactionStatus = "posted" | "pending";
+
+export type Transaction = {
+  id: string;
+  accountId: string;
+  date: string;
+  merchant: string;
+  description: string;
+  category: string;
+  amount: number;
+  status: TransactionStatus;
+  excluded?: boolean;
+  logoText: string;
+  logoColor: string;
+};
+
+export type CategoryTotal = {
+  category: string;
+  amount: number;
+  color: string;
+};
+
+export type MonthlySummary = {
+  income: number;
+  spending: number;
+  net: number;
+  previousSpending: number;
+  changePercent: number;
+};
