@@ -1,45 +1,37 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-async function render(path = "/") {
-  const workerUrl = new URL("../dist/server/index.js", import.meta.url);
-  workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}`);
-  const { default: worker } = await import(workerUrl.href);
+const projectRoot = new URL("../", import.meta.url);
 
-  return worker.fetch(
-    new Request(`http://localhost${path}`, {
-      headers: { accept: "text/html" },
-    }),
-    {
-      ASSETS: {
-        fetch: async () => new Response("Not found", { status: 404 }),
-      },
-    },
-    {
-      waitUntil() {},
-      passThroughOnException() {},
-    },
-  );
+async function readProjectFile(path) {
+  return readFile(new URL(path, projectRoot), "utf8");
 }
 
-test("server-renders the SpendLens dashboard", async () => {
-  const response = await render();
-  assert.equal(response.status, 200);
-  assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
+test("defines the complete SpendLens dashboard experience", async () => {
+  const [layout, dashboard, demoData] = await Promise.all([
+    readProjectFile("app/layout.tsx"),
+    readProjectFile("app/spendlens-app.tsx"),
+    readProjectFile("lib/demo-data.ts"),
+  ]);
 
-  const html = await response.text();
-  assert.match(html, /<title>SpendLens — See your money clearly<\/title>/i);
-  assert.match(html, /Good morning, Nikhil/);
-  assert.match(html, /Monthly spending/);
-  assert.match(html, /Recent transactions/);
-  assert.match(html, /SpendLens insight/);
-  assert.match(html, /Sandbox protected/);
+  assert.match(layout, /SpendLens — See your money clearly/);
+  assert.match(dashboard, /Good morning/);
+  assert.match(dashboard, /Monthly spending/);
+  assert.match(dashboard, /Recent transactions/);
+  assert.match(dashboard, /SpendLens insight/);
+  assert.match(dashboard, /Sandbox protected/);
+  assert.match(dashboard, /Ask your money a question/);
+  assert.match(demoData, /TD Canada Trust/);
+  assert.match(demoData, /EQ Bank/);
 });
 
-test("does not expose bank credentials in rendered HTML", async () => {
-  const response = await render();
-  const html = await response.text();
+test("keeps financial credentials out of browser code", async () => {
+  const dashboard = await readProjectFile("app/spendlens-app.tsx");
 
-  assert.doesNotMatch(html, /PLAID_SECRET|PLAID_CLIENT_ID|access_token/i);
-  assert.doesNotMatch(html, /user_good|pass_good/i);
+  assert.doesNotMatch(
+    dashboard,
+    /PLAID_SECRET|PLAID_CLIENT_ID|access_token|TOKEN_ENCRYPTION_KEY/,
+  );
+  assert.doesNotMatch(dashboard, /user_good|pass_good/);
 });

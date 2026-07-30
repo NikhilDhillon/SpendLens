@@ -45,7 +45,7 @@ import {
   WalletCards,
   X,
 } from "lucide-react";
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
   categoryColors,
   demoAccounts,
@@ -82,7 +82,11 @@ const categoryOptions = Object.keys(categoryColors).filter(
   (category) => category !== "Income" && category !== "Transfer",
 );
 
-export function SpendLensApp() {
+export function SpendLensApp({
+  initialDisplayName = "Nikhil",
+}: {
+  initialDisplayName?: string;
+}) {
   const [view, setView] = useState<View>("overview");
   const [month, setMonth] = useState("2026-07");
   const [accounts, setAccounts] = useState<Account[]>(demoAccounts);
@@ -96,6 +100,36 @@ export function SpendLensApp() {
   const [showConnect, setShowConnect] = useState(false);
   const [showMobileNav, setShowMobileNav] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [displayName, setDisplayName] = useState(
+    initialDisplayName.split(" ")[0] || "Nikhil",
+  );
+
+  useEffect(() => {
+    let active = true;
+
+    fetch("/api/finance")
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Unable to load saved financial data");
+        return response.json() as Promise<{
+          user: { displayName: string };
+          accounts: Account[];
+          transactions: Transaction[];
+        }>;
+      })
+      .then((payload) => {
+        if (!active) return;
+        setDisplayName(payload.user.displayName.split(" ")[0] || "Nikhil");
+        setAccounts(payload.accounts);
+        setTransactions(payload.transactions);
+      })
+      .catch(() => {
+        // The built-in Sandbox dataset keeps the preview useful offline.
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const summary = useMemo(
     () => calculateMonthlySummary(transactions, month),
@@ -149,6 +183,13 @@ export function SpendLensApp() {
       current?.id === transactionId ? { ...current, category } : current,
     );
     showToast("Category updated");
+    void fetch("/api/transactions/category", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ transactionId, category }),
+    }).then((response) => {
+      if (!response.ok) showToast("Saved locally; server sync is unavailable");
+    });
   }
 
   function connectDemoInstitution(institution: "rbc" | "scotia") {
@@ -183,6 +224,7 @@ export function SpendLensApp() {
         onNavigate={navigate}
         mobileOpen={showMobileNav}
         onClose={() => setShowMobileNav(false)}
+        displayName={displayName}
       />
 
       <main className="main-shell">
@@ -207,6 +249,7 @@ export function SpendLensApp() {
               onViewAll={() => navigate("transactions")}
               onAsk={() => navigate("ask")}
               onSelectTransaction={setSelectedTransaction}
+              displayName={displayName}
             />
           )}
           {view === "transactions" && (
@@ -278,11 +321,13 @@ function Sidebar({
   onNavigate,
   mobileOpen,
   onClose,
+  displayName,
 }: {
   activeView: View;
   onNavigate: (view: View) => void;
   mobileOpen: boolean;
   onClose: () => void;
+  displayName: string;
 }) {
   return (
     <>
@@ -347,7 +392,7 @@ function Sidebar({
         <div className="profile-card">
           <span className="avatar">ND</span>
           <div>
-            <strong>Nikhil</strong>
+            <strong>{displayName}</strong>
             <span>Personal workspace</span>
           </div>
           <MoreHorizontal size={18} />
@@ -427,6 +472,7 @@ function Overview({
   onViewAll,
   onAsk,
   onSelectTransaction,
+  displayName,
 }: {
   month: string;
   summary: ReturnType<typeof calculateMonthlySummary>;
@@ -437,6 +483,7 @@ function Overview({
   onViewAll: () => void;
   onAsk: () => void;
   onSelectTransaction: (transaction: Transaction) => void;
+  displayName: string;
 }) {
   const topCategory = categories[0];
   const changeIsDown = summary.changePercent < 0;
@@ -446,7 +493,7 @@ function Overview({
       <section className="page-heading">
         <div>
           <p className="eyebrow">Financial overview</p>
-          <h1>Good morning, Nikhil</h1>
+          <h1>Good morning, {displayName}</h1>
           <p>
             Here is what happened across your money in {monthLabel(month)}.
           </p>
