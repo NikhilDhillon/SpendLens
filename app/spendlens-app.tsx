@@ -630,32 +630,32 @@ function Overview({
               >
                 <defs>
                   <linearGradient id="spendFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#9cc56b" stopOpacity={0.35} />
-                    <stop offset="100%" stopColor="#9cc56b" stopOpacity={0.02} />
+                    <stop offset="0%" stopColor="#6aa8ff" stopOpacity={0.38} />
+                    <stop offset="100%" stopColor="#6aa8ff" stopOpacity={0.03} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid stroke="#edf0eb" vertical={false} />
+                <CartesianGrid stroke="#e9eef6" vertical={false} />
                 <XAxis
                   dataKey="day"
                   tickLine={false}
                   axisLine={false}
                   interval={5}
-                  tick={{ fill: "#7a837e", fontSize: 11 }}
+                  tick={{ fill: "#788497", fontSize: 11 }}
                 />
                 <YAxis
                   tickLine={false}
                   axisLine={false}
-                  tick={{ fill: "#7a837e", fontSize: 11 }}
+                  tick={{ fill: "#788497", fontSize: 11 }}
                   tickFormatter={(value) => `$${Number(value) / 1000}k`}
                 />
                 <Tooltip content={<SpendingTooltip />} />
                 <Area
                   type="monotone"
                   dataKey="spending"
-                  stroke="#628e48"
+                  stroke="#3975d3"
                   strokeWidth={2.5}
                   fill="url(#spendFill)"
-                  activeDot={{ r: 4, fill: "#244d3f", strokeWidth: 0 }}
+                  activeDot={{ r: 4, fill: "#173f82", strokeWidth: 0 }}
                 />
               </AreaChart>
             </ResponsiveContainer>
@@ -686,7 +686,7 @@ function Overview({
                   width={78}
                   axisLine={false}
                   tickLine={false}
-                  tick={{ fill: "#59635e", fontSize: 11 }}
+                  tick={{ fill: "#596579", fontSize: 11 }}
                 />
                 <Tooltip content={<CategoryTooltip />} />
                 <Bar dataKey="amount" radius={[0, 6, 6, 0]} barSize={13}>

@@ -359,17 +359,17 @@ export const demoTransactions: Transaction[] = [
 ];
 
 export const categoryColors: Record<string, string> = {
-  Housing: "#263f37",
-  Groceries: "#a6c86c",
+  Housing: "#233b6c",
+  Groceries: "#5b8fe5",
   Shopping: "#ec9b68",
   Dining: "#e3c45a",
   Transport: "#6b9fc6",
   Utilities: "#8c82ba",
   Subscriptions: "#d67b8b",
-  Health: "#63a798",
-  Travel: "#45918d",
+  Health: "#5a8fd8",
+  Travel: "#447bc6",
   Transfer: "#9a9f9b",
-  Income: "#39966f",
+  Income: "#2867d5",
 };
 
 export const suggestedQuestions = [
