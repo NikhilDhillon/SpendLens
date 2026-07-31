@@ -175,7 +175,7 @@ function mapPlaidCategory(transaction: PlaidTransaction, description: string) {
   }
   if (/payroll|deposit|interest/i.test(description)) return "Income";
   if (/payment|transfer/i.test(description)) return "Transfer";
-  return "Shopping";
+  return "Misc";
 }
 
 function shouldExcludeTransaction(category: string, description: string) {

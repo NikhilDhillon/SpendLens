@@ -20,6 +20,8 @@ test("defines the complete SpendLens dashboard experience", async () => {
   assert.match(dashboard, /Spent this month/);
   assert.match(dashboard, /Left after spending/);
   assert.match(dashboard, /Where your money went/);
+  assert.match(dashboard, /Every spending category from this month/);
+  assert.doesNotMatch(dashboard, /categories\.slice\(0, 4\)/);
   assert.match(dashboard, /All activity/);
   assert.match(dashboard, /SpendLens insight/);
   assert.match(dashboard, /Sandbox protected/);
@@ -36,6 +38,21 @@ test("keeps financial credentials out of browser code", async () => {
     /PLAID_SECRET|PLAID_CLIENT_ID|access_token|TOKEN_ENCRYPTION_KEY/,
   );
   assert.doesNotMatch(dashboard, /user_good|pass_good/);
+});
+
+test("shows every spending category and groups unknown expenses as Misc", async () => {
+  const [dashboard, finance, plaid, demoData] = await Promise.all([
+    readProjectFile("app/spendlens-app.tsx"),
+    readProjectFile("lib/finance.ts"),
+    readProjectFile("lib/plaid.ts"),
+    readProjectFile("lib/demo-data.ts"),
+  ]);
+
+  assert.match(dashboard, /categories\.map/);
+  assert.doesNotMatch(dashboard, /categories\.slice\(0, 4\)/);
+  assert.match(finance, /: "Misc"/);
+  assert.match(plaid, /return "Misc"/);
+  assert.match(demoData, /Misc: "#8a94a6"/);
 });
 
 test("implements secure Plaid and constrained AI server flows", async () => {

@@ -84,13 +84,21 @@ export function categoryBreakdown(
       (transaction) =>
         transaction.amount < 0 &&
         transaction.status === "posted" &&
-        !transaction.excluded,
+        !transaction.excluded &&
+        transaction.category !== "Income" &&
+        transaction.category !== "Transfer",
     )
     .forEach((transaction) => {
+      const category =
+        Object.prototype.hasOwnProperty.call(
+          categoryColors,
+          transaction.category,
+        )
+          ? transaction.category
+          : "Misc";
       totals.set(
-        transaction.category,
-        (totals.get(transaction.category) ?? 0) +
-          Math.abs(transaction.amount),
+        category,
+        (totals.get(category) ?? 0) + Math.abs(transaction.amount),
       );
     });
 

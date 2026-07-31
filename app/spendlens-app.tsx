@@ -574,11 +574,11 @@ function Overview({
           <div className="panel-header">
             <div>
               <h2>Where your money went</h2>
-              <p>Your top spending categories this month.</p>
+              <p>Every spending category from this month.</p>
             </div>
           </div>
           <div className="simple-category-list">
-            {categories.slice(0, 4).map((category) => (
+            {categories.map((category) => (
               <div className="simple-category-row" key={category.category}>
                 <div>
                   <span>{category.category}</span>

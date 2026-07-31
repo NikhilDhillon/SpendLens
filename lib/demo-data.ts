@@ -368,6 +368,7 @@ export const categoryColors: Record<string, string> = {
   Subscriptions: "#d67b8b",
   Health: "#5a8fd8",
   Travel: "#447bc6",
+  Misc: "#8a94a6",
   Transfer: "#9a9f9b",
   Income: "#2867d5",
 };
