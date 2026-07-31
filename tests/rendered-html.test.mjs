@@ -50,6 +50,9 @@ test("shows every spending category and groups unknown expenses as Misc", async 
 
   assert.match(dashboard, /categories\.map/);
   assert.doesNotMatch(dashboard, /categories\.slice\(0, 4\)/);
+  assert.match(dashboard, /onCategorySelect/);
+  assert.match(dashboard, /setCategoryFilter\(category\)/);
+  assert.match(finance, /export function normalizeSpendingCategory/);
   assert.match(finance, /: "Misc"/);
   assert.match(plaid, /return "Misc"/);
   assert.match(demoData, /Misc: "#8a94a6"/);

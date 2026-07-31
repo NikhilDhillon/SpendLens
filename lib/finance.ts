@@ -40,6 +40,16 @@ export function transactionsForMonth(
   return transactions.filter((transaction) => monthKey(transaction.date) === month);
 }
 
+export function normalizeSpendingCategory(category: string) {
+  if (category === "Income" || category === "Transfer") {
+    return null;
+  }
+
+  return Object.prototype.hasOwnProperty.call(categoryColors, category)
+    ? category
+    : "Misc";
+}
+
 export function calculateMonthlySummary(
   transactions: Transaction[],
   month: string,
@@ -85,17 +95,11 @@ export function categoryBreakdown(
         transaction.amount < 0 &&
         transaction.status === "posted" &&
         !transaction.excluded &&
-        transaction.category !== "Income" &&
-        transaction.category !== "Transfer",
+        normalizeSpendingCategory(transaction.category) !== null,
     )
     .forEach((transaction) => {
       const category =
-        Object.prototype.hasOwnProperty.call(
-          categoryColors,
-          transaction.category,
-        )
-          ? transaction.category
-          : "Misc";
+        normalizeSpendingCategory(transaction.category) ?? "Misc";
       totals.set(
         category,
         (totals.get(category) ?? 0) + Math.abs(transaction.amount),

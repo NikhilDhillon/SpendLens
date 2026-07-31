@@ -47,6 +47,7 @@ import {
   categoryBreakdown,
   formatCurrency,
   monthLabel,
+  normalizeSpendingCategory,
   totalNetWorth,
   transactionsForMonth,
 } from "@/lib/finance";
@@ -182,7 +183,8 @@ export function SpendLensApp({
           .includes(searchTerm.toLowerCase());
       const matchesCategory =
         categoryFilter === "All categories" ||
-        transaction.category === categoryFilter;
+        (normalizeSpendingCategory(transaction.category) ??
+          transaction.category) === categoryFilter;
       const matchesAccount =
         accountFilter === "All accounts" ||
         transaction.accountId === accountFilter;
@@ -193,6 +195,13 @@ export function SpendLensApp({
   function navigate(nextView: View) {
     setView(nextView);
     setShowMobileNav(false);
+  }
+
+  function showCategoryTransactions(category: string) {
+    setCategoryFilter(category);
+    setAccountFilter("All accounts");
+    setSearchTerm("");
+    navigate("transactions");
   }
 
   const showToast = useCallback((message: string) => {
@@ -284,6 +293,7 @@ export function SpendLensApp({
               categories={categories}
               accounts={accounts}
               onAsk={() => navigate("ask")}
+              onCategorySelect={showCategoryTransactions}
               displayName={displayName}
             />
           )}
@@ -514,6 +524,7 @@ function Overview({
   categories,
   accounts,
   onAsk,
+  onCategorySelect,
   displayName,
 }: {
   month: string;
@@ -521,6 +532,7 @@ function Overview({
   categories: ReturnType<typeof categoryBreakdown>;
   accounts: Account[];
   onAsk: () => void;
+  onCategorySelect: (category: string) => void;
   displayName: string;
 }) {
   const changeIsDown = summary.changePercent < 0;
@@ -579,15 +591,23 @@ function Overview({
           </div>
           <div className="simple-category-list">
             {categories.map((category) => (
-              <div className="simple-category-row" key={category.category}>
-                <div>
+              <button
+                type="button"
+                className="simple-category-row"
+                key={category.category}
+                onClick={() => onCategorySelect(category.category)}
+                aria-label={`View ${category.category} transactions, ${formatCurrency(category.amount)}`}
+              >
+                <span className="simple-category-heading">
                   <span>{category.category}</span>
-                  <strong>{formatCurrency(category.amount)}</strong>
-                </div>
+                  <span className="simple-category-value">
+                    <strong>{formatCurrency(category.amount)}</strong>
+                    <ChevronRight size={15} />
+                  </span>
+                </span>
                 <span
                   className="simple-category-track"
-                  role="img"
-                  aria-label={`${category.category}: ${formatCurrency(category.amount)}`}
+                  aria-hidden="true"
                 >
                   <i
                     style={{
@@ -599,7 +619,7 @@ function Overview({
                     }}
                   />
                 </span>
-              </div>
+              </button>
             ))}
           </div>
         </article>
@@ -746,6 +766,9 @@ function TransactionList({
         const account = accounts.find(
           (item) => item.id === transaction.accountId,
         );
+        const categoryLabel =
+          normalizeSpendingCategory(transaction.category) ??
+          transaction.category;
         return (
           <button
             className="transaction-row"
@@ -764,7 +787,7 @@ function TransactionList({
                 {transaction.status === "pending" && (
                   <span className="pending-pill">Pending</span>
                 )}
-                {!detailed && transaction.category}
+                {!detailed && categoryLabel}
               </small>
             </span>
             {detailed && (
@@ -777,10 +800,10 @@ function TransactionList({
                   <i
                     style={{
                       background:
-                        categoryColors[transaction.category] ?? "#8a928d",
+                        categoryColors[categoryLabel] ?? "#8a928d",
                     }}
                   />
-                  {transaction.category}
+                  {categoryLabel}
                 </span>
               </>
             )}
@@ -1291,7 +1314,10 @@ function TransactionDrawer({
               <label className="drawer-category">
                 <span className="sr-only">Transaction category</span>
                 <select
-                  value={transaction.category}
+                  value={
+                    normalizeSpendingCategory(transaction.category) ??
+                    transaction.category
+                  }
                   onChange={(event) =>
                     onUpdateCategory(transaction.id, event.target.value)
                   }
