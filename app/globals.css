@@ -527,22 +527,36 @@ select {
 }
 
 .overview-simple {
-  max-width: 1040px;
+  max-width: 1180px;
   margin: 0 auto;
 }
 
 .overview-heading {
-  min-height: 74px;
+  min-height: 88px;
   align-items: center;
-  margin-bottom: 22px;
+  margin-bottom: 28px;
+}
+
+.overview-heading h1 {
+  font-size: clamp(32px, 3vw, 42px);
+  letter-spacing: -1.6px;
+}
+
+.overview-heading p:not(.eyebrow) {
+  margin-top: 9px;
+  font-size: 14px;
+}
+
+.overview-heading .sync-status {
+  font-size: 11px;
 }
 
 .money-summary {
   display: grid;
-  grid-template-columns: minmax(250px, 0.9fr) minmax(420px, 1.5fr);
+  grid-template-columns: minmax(270px, 0.95fr) minmax(460px, 1.55fr);
   overflow: hidden;
   border: 1px solid #e0e6f0;
-  border-radius: 16px;
+  border-radius: 18px;
   background: var(--card);
   box-shadow: 0 10px 30px rgba(28, 44, 76, 0.045);
 }
@@ -550,29 +564,29 @@ select {
 .balance-summary {
   display: grid;
   align-content: center;
-  padding: 29px 31px;
+  padding: 36px 38px;
   border-right: 1px solid #e8edf4;
 }
 
 .balance-summary > span,
 .month-summary span {
   color: #738096;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 650;
 }
 
 .balance-summary > strong {
-  margin: 7px 0 8px;
+  margin: 9px 0 11px;
   color: #172137;
-  font-size: clamp(29px, 3vw, 38px);
+  font-size: clamp(36px, 3.6vw, 46px);
   font-weight: 730;
-  letter-spacing: -1.5px;
+  letter-spacing: -1.8px;
 }
 
 .balance-summary small,
 .month-summary small {
   color: #8a95a7;
-  font-size: 9px;
+  font-size: 11px;
   line-height: 1.45;
 }
 
@@ -585,7 +599,7 @@ select {
   display: grid;
   min-width: 0;
   align-content: center;
-  padding: 29px 31px;
+  padding: 36px 38px;
 }
 
 .month-summary > div + div {
@@ -593,11 +607,11 @@ select {
 }
 
 .month-summary strong {
-  margin: 8px 0;
+  margin: 10px 0;
   color: #1c2941;
-  font-size: clamp(22px, 2.4vw, 29px);
+  font-size: clamp(28px, 2.8vw, 35px);
   font-weight: 720;
-  letter-spacing: -0.9px;
+  letter-spacing: -1.1px;
 }
 
 .month-summary .summary-good {
@@ -611,13 +625,14 @@ select {
 .simple-overview-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.45fr) minmax(280px, 0.75fr);
-  gap: 14px;
-  margin: 14px 0;
+  gap: 18px;
+  margin: 18px 0;
 }
 
 .simple-transactions-panel,
 .simple-categories-panel {
-  padding: 22px 23px;
+  padding: 28px 30px;
+  border-radius: 18px;
 }
 
 .simple-overview-grid .panel-header {
@@ -625,37 +640,58 @@ select {
 }
 
 .simple-overview-grid .panel-header h2 {
-  font-size: 15px;
+  font-size: 18px;
 }
 
 .simple-overview-grid .panel-header p {
-  margin: 5px 0 0;
+  margin: 6px 0 0;
   color: #8a95a7;
-  font-size: 9px;
+  font-size: 11px;
 }
 
 .simple-link {
   flex: 0 0 auto;
-  font-size: 9px;
+  font-size: 11px;
 }
 
 .simple-transactions-panel .transaction-list {
-  margin-top: 15px;
+  margin-top: 19px;
 }
 
 .simple-transactions-panel .transaction-row {
-  min-height: 52px;
+  min-height: 62px;
+  grid-template-columns: 40px minmax(0, 1fr) 76px 92px 14px;
+}
+
+.simple-transactions-panel .merchant-logo {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  font-size: 9px;
+}
+
+.simple-transactions-panel .transaction-main strong {
+  font-size: 12px;
+}
+
+.simple-transactions-panel .transaction-main small {
+  font-size: 10px;
+}
+
+.simple-transactions-panel .transaction-date,
+.simple-transactions-panel .transaction-amount {
+  font-size: 10px;
 }
 
 .simple-category-list {
   display: grid;
-  gap: 18px;
-  margin-top: 24px;
+  gap: 24px;
+  margin-top: 30px;
 }
 
 .simple-category-row {
   display: grid;
-  gap: 8px;
+  gap: 10px;
 }
 
 .simple-category-row > div {
@@ -668,7 +704,7 @@ select {
 .simple-category-row span,
 .simple-category-row strong {
   color: #536177;
-  font-size: 9px;
+  font-size: 11px;
 }
 
 .simple-category-row strong {
@@ -678,7 +714,7 @@ select {
 
 .simple-category-track {
   display: block;
-  height: 6px;
+  height: 8px;
   overflow: hidden;
   border-radius: 999px;
   background: #edf1f7;
@@ -692,23 +728,23 @@ select {
 
 .simple-insight {
   display: grid;
-  grid-template-columns: 38px minmax(0, 1fr) auto;
+  grid-template-columns: 46px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 15px;
-  padding: 16px 18px;
+  gap: 18px;
+  padding: 20px 24px;
   color: #344055;
   border: 1px solid #dce6f5;
-  border-radius: 14px;
+  border-radius: 16px;
   background: #f7faff;
 }
 
 .simple-insight-icon {
   display: grid;
-  width: 38px;
-  height: 38px;
+  width: 46px;
+  height: 46px;
   place-items: center;
   color: #2f67c9;
-  border-radius: 11px;
+  border-radius: 13px;
   background: #e5efff;
 }
 
@@ -719,7 +755,7 @@ select {
 
 .simple-insight span {
   color: #6f7d92;
-  font-size: 8px;
+  font-size: 9px;
   font-weight: 750;
   letter-spacing: 0.7px;
   text-transform: uppercase;
@@ -727,20 +763,22 @@ select {
 
 .simple-insight strong {
   color: #26344d;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .simple-insight p {
   margin: 0;
   color: #7e899b;
-  font-size: 9px;
+  font-size: 11px;
 }
 
 .simple-insight .secondary-button {
-  min-height: 34px;
+  min-height: 40px;
+  padding-inline: 16px;
   color: #345f9f;
   border-color: #cddbf0;
   background: #fff;
+  font-size: 11px;
 }
 
 .metric-grid {
@@ -2248,7 +2286,7 @@ select {
 
   .balance-summary,
   .month-summary > div {
-    padding-inline: 24px;
+    padding-inline: 31px;
   }
 
   .simple-overview-grid {
