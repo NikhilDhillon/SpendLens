@@ -470,7 +470,7 @@ function Topbar({
         <button className="mobile-menu" aria-label="Open menu" onClick={onMenu}>
           <Menu size={21} />
         </button>
-        {showSearch ? (
+        {showSearch && (
           <label className="global-search">
             <Search size={18} />
             <input
@@ -481,8 +481,6 @@ function Topbar({
             />
             <span className="search-shortcut">⌘ K</span>
           </label>
-        ) : (
-          <span className="topbar-context">Overview</span>
         )}
       </div>
       <div className="topbar-actions">

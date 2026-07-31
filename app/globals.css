@@ -295,12 +295,6 @@ select {
   gap: 10px;
 }
 
-.topbar-context {
-  color: #536177;
-  font-size: 12px;
-  font-weight: 700;
-}
-
 .global-search {
   display: flex;
   width: min(330px, 30vw);
@@ -2408,10 +2402,6 @@ select {
   .global-search input,
   .search-shortcut,
   .icon-button {
-    display: none;
-  }
-
-  .topbar-context {
     display: none;
   }
 
