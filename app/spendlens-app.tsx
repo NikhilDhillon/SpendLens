@@ -1,23 +1,9 @@
 "use client";
 
 import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import {
   ArrowDownLeft,
   ArrowUpRight,
-  Bell,
   Bot,
-  Building2,
   Check,
   ChevronDown,
   ChevronRight,
@@ -38,8 +24,6 @@ import {
   Settings,
   ShieldCheck,
   Sparkles,
-  TrendingDown,
-  TrendingUp,
   WalletCards,
   X,
 } from "lucide-react";
@@ -63,7 +47,6 @@ import {
   categoryBreakdown,
   formatCurrency,
   monthLabel,
-  spendingTimeline,
   totalNetWorth,
   transactionsForMonth,
 } from "@/lib/finance";
@@ -189,10 +172,6 @@ export function SpendLensApp({
     () => categoryBreakdown(transactions, month),
     [transactions, month],
   );
-  const timeline = useMemo(
-    () => spendingTimeline(transactions, month),
-    [transactions, month],
-  );
   const visibleTransactions = transactionsForMonth(transactions, month).filter(
     (transaction) => {
       const matchesSearch =
@@ -292,6 +271,7 @@ export function SpendLensApp({
           onMonthChange={setMonth}
           searchTerm={searchTerm}
           onSearchChange={setSearchTerm}
+          showSearch={view === "transactions"}
           onConnect={() => setShowConnect(true)}
           onMenu={() => setShowMobileNav(true)}
         />
@@ -302,7 +282,6 @@ export function SpendLensApp({
               month={month}
               summary={summary}
               categories={categories}
-              timeline={timeline}
               accounts={accounts}
               transactions={visibleTransactions}
               onViewAll={() => navigate("transactions")}
@@ -473,6 +452,7 @@ function Topbar({
   onMonthChange,
   searchTerm,
   onSearchChange,
+  showSearch,
   onConnect,
   onMenu,
 }: {
@@ -480,6 +460,7 @@ function Topbar({
   onMonthChange: (value: string) => void;
   searchTerm: string;
   onSearchChange: (value: string) => void;
+  showSearch: boolean;
   onConnect: () => void;
   onMenu: () => void;
 }) {
@@ -489,16 +470,20 @@ function Topbar({
         <button className="mobile-menu" aria-label="Open menu" onClick={onMenu}>
           <Menu size={21} />
         </button>
-        <label className="global-search">
-          <Search size={18} />
-          <input
-            aria-label="Search transactions"
-            value={searchTerm}
-            onChange={(event) => onSearchChange(event.target.value)}
-            placeholder="Search transactions"
-          />
-          <span className="search-shortcut">⌘ K</span>
-        </label>
+        {showSearch ? (
+          <label className="global-search">
+            <Search size={18} />
+            <input
+              aria-label="Search transactions"
+              value={searchTerm}
+              onChange={(event) => onSearchChange(event.target.value)}
+              placeholder="Search transactions"
+            />
+            <span className="search-shortcut">⌘ K</span>
+          </label>
+        ) : (
+          <span className="topbar-context">Overview</span>
+        )}
       </div>
       <div className="topbar-actions">
         <label className="month-select">
@@ -515,11 +500,11 @@ function Topbar({
           </select>
           <ChevronDown size={15} />
         </label>
-        <button className="icon-button" aria-label="Notifications">
-          <Bell size={19} />
-          <span className="notification-dot" />
-        </button>
-        <button className="primary-button" onClick={onConnect}>
+        <button
+          className="primary-button"
+          aria-label="Connect account"
+          onClick={onConnect}
+        >
           <Plus size={17} />
           <span>Connect account</span>
         </button>
@@ -532,7 +517,6 @@ function Overview({
   month,
   summary,
   categories,
-  timeline,
   accounts,
   transactions,
   onViewAll,
@@ -543,7 +527,6 @@ function Overview({
   month: string;
   summary: ReturnType<typeof calculateMonthlySummary>;
   categories: ReturnType<typeof categoryBreakdown>;
-  timeline: ReturnType<typeof spendingTimeline>;
   accounts: Account[];
   transactions: Transaction[];
   onViewAll: () => void;
@@ -551,243 +534,120 @@ function Overview({
   onSelectTransaction: (transaction: Transaction) => void;
   displayName: string;
 }) {
-  const topCategory = categories[0];
   const changeIsDown = summary.changePercent < 0;
+  const largestCategoryAmount = Math.max(
+    ...categories.map((category) => category.amount),
+    1,
+  );
 
   return (
-    <>
-      <section className="page-heading">
+    <div className="overview-simple">
+      <section className="page-heading overview-heading">
         <div>
-          <p className="eyebrow">Financial overview</p>
           <h1>Good morning, {displayName}</h1>
-          <p>
-            Here is what happened across your money in {monthLabel(month)}.
-          </p>
+          <p>Your money in {monthLabel(month)}, at a glance.</p>
         </div>
         <div className="sync-status">
           <span className="status-dot" />
-          All accounts synced
+          Accounts up to date
           <span>2m ago</span>
         </div>
       </section>
 
-      <section className="metric-grid" aria-label="Monthly summary">
-        <MetricCard
-          label="Total balance"
-          value={formatCurrency(totalNetWorth(accounts))}
-          note={`${accounts.length} connected accounts`}
-          icon={WalletCards}
-          tone="neutral"
-        />
-        <MetricCard
-          label="Monthly spending"
-          value={formatCurrency(summary.spending)}
-          note={`${Math.abs(summary.changePercent).toFixed(1)}% ${changeIsDown ? "less" : "more"} than June`}
-          icon={ArrowUpRight}
-          tone={changeIsDown ? "positive" : "warning"}
-        />
-        <MetricCard
-          label="Monthly income"
-          value={formatCurrency(summary.income)}
-          note="2 payroll deposits"
-          icon={ArrowDownLeft}
-          tone="positive"
-        />
-        <MetricCard
-          label="Cash flow"
-          value={formatCurrency(summary.net, { showSign: true })}
-          note={`${((summary.net / Math.max(summary.income, 1)) * 100).toFixed(0)}% of income retained`}
-          icon={TrendingUp}
-          tone="positive"
-        />
-      </section>
-
-      <section className="overview-grid">
-        <article className="panel spending-panel">
-          <div className="panel-header">
-            <div>
-              <span className="panel-kicker">Cash flow</span>
-              <h2>Spending pace</h2>
-            </div>
-            <span className="panel-period">{monthLabel(month)}</span>
-          </div>
-          <div className="chart-summary">
+      <section className="money-summary" aria-label="Monthly summary">
+        <div className="balance-summary">
+          <span>Total balance</span>
+          <strong>{formatCurrency(totalNetWorth(accounts))}</strong>
+          <small>
+            Across {accounts.length} connected{" "}
+            {accounts.length === 1 ? "account" : "accounts"}
+          </small>
+        </div>
+        <div className="month-summary">
+          <div>
+            <span>Spent this month</span>
             <strong>{formatCurrency(summary.spending)}</strong>
-            <span className={changeIsDown ? "change-good" : "change-warn"}>
-              {changeIsDown ? (
-                <TrendingDown size={14} />
-              ) : (
-                <TrendingUp size={14} />
-              )}
-              {Math.abs(summary.changePercent).toFixed(1)}%
-            </span>
+            <small className={changeIsDown ? "summary-good" : "summary-warn"}>
+              {Math.abs(summary.changePercent).toFixed(1)}%{" "}
+              {changeIsDown ? "less" : "more"} than last month
+            </small>
           </div>
-          <div className="line-chart-wrap" aria-label="Cumulative spending chart">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart
-                data={timeline}
-                margin={{ top: 12, right: 4, left: -22, bottom: 0 }}
-              >
-                <defs>
-                  <linearGradient id="spendFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#6aa8ff" stopOpacity={0.38} />
-                    <stop offset="100%" stopColor="#6aa8ff" stopOpacity={0.03} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid stroke="#e9eef6" vertical={false} />
-                <XAxis
-                  dataKey="day"
-                  tickLine={false}
-                  axisLine={false}
-                  interval={5}
-                  tick={{ fill: "#788497", fontSize: 11 }}
-                />
-                <YAxis
-                  tickLine={false}
-                  axisLine={false}
-                  tick={{ fill: "#788497", fontSize: 11 }}
-                  tickFormatter={(value) => `$${Number(value) / 1000}k`}
-                />
-                <Tooltip content={<SpendingTooltip />} />
-                <Area
-                  type="monotone"
-                  dataKey="spending"
-                  stroke="#3975d3"
-                  strokeWidth={2.5}
-                  fill="url(#spendFill)"
-                  activeDot={{ r: 4, fill: "#173f82", strokeWidth: 0 }}
-                />
-              </AreaChart>
-            </ResponsiveContainer>
+          <div>
+            <span>Left after spending</span>
+            <strong>{formatCurrency(summary.net)}</strong>
+            <small>From {formatCurrency(summary.income)} income</small>
           </div>
-        </article>
-
-        <article className="panel category-panel">
-          <div className="panel-header">
-            <div>
-              <span className="panel-kicker">Breakdown</span>
-              <h2>Spending by category</h2>
-            </div>
-            <button className="ghost-icon" aria-label="More category options">
-              <MoreHorizontal size={19} />
-            </button>
-          </div>
-          <div className="bar-chart-wrap" aria-label="Category spending chart">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={categories.slice(0, 5)}
-                layout="vertical"
-                margin={{ top: 4, right: 8, left: 6, bottom: 0 }}
-              >
-                <XAxis type="number" hide />
-                <YAxis
-                  type="category"
-                  dataKey="category"
-                  width={78}
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fill: "#596579", fontSize: 11 }}
-                />
-                <Tooltip content={<CategoryTooltip />} />
-                <Bar dataKey="amount" radius={[0, 6, 6, 0]} barSize={13}>
-                  {categories.slice(0, 5).map((category) => (
-                    <Cell key={category.category} fill={category.color} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-          {topCategory && (
-            <div className="category-callout">
-              <span
-                className="category-callout-icon"
-                style={{ background: topCategory.color }}
-              >
-                <Building2 size={15} />
-              </span>
-              <div>
-                <span>Largest category</span>
-                <strong>{topCategory.category}</strong>
-              </div>
-              <b>{formatCurrency(topCategory.amount)}</b>
-            </div>
-          )}
-        </article>
+        </div>
       </section>
 
-      <section className="lower-grid">
-        <article className="panel transactions-panel">
+      <section className="simple-overview-grid">
+        <article className="panel simple-transactions-panel">
           <div className="panel-header">
             <div>
-              <span className="panel-kicker">Latest activity</span>
               <h2>Recent transactions</h2>
+              <p>The latest activity from every account.</p>
             </div>
-            <button className="text-button" onClick={onViewAll}>
+            <button className="text-button simple-link" onClick={onViewAll}>
               View all <ChevronRight size={15} />
             </button>
           </div>
           <TransactionList
-            transactions={transactions.slice(0, 6)}
+            transactions={transactions.slice(0, 5)}
             accounts={accounts}
             onSelect={onSelectTransaction}
           />
         </article>
 
-        <article className="insight-card">
-          <div className="insight-orbit">
-            <Sparkles size={18} />
-          </div>
-          <span className="insight-label">SpendLens insight</span>
-          <h2>Your everyday spending is trending down.</h2>
-          <p>
-            You spent 14% less on dining and shopping than at the same point
-            last month. That kept an extra <strong>$186</strong> in your cash
-            flow.
-          </p>
-          <div className="insight-stat">
-            <div className="mini-bars" aria-hidden="true">
-              <span style={{ height: "72%" }} />
-              <span style={{ height: "58%" }} />
-              <span style={{ height: "42%" }} />
-              <span style={{ height: "31%" }} />
-            </div>
+        <article className="panel simple-categories-panel">
+          <div className="panel-header">
             <div>
-              <strong>−14%</strong>
-              <span>discretionary spending</span>
+              <h2>Where your money went</h2>
+              <p>Your top spending categories this month.</p>
             </div>
           </div>
-          <button className="insight-button" onClick={onAsk}>
-            Ask about this <ArrowUpRight size={16} />
-          </button>
-          <p className="ai-disclaimer">AI insights can make mistakes.</p>
+          <div className="simple-category-list">
+            {categories.slice(0, 4).map((category) => (
+              <div className="simple-category-row" key={category.category}>
+                <div>
+                  <span>{category.category}</span>
+                  <strong>{formatCurrency(category.amount)}</strong>
+                </div>
+                <span
+                  className="simple-category-track"
+                  role="img"
+                  aria-label={`${category.category}: ${formatCurrency(category.amount)}`}
+                >
+                  <i
+                    style={{
+                      width: `${Math.max(
+                        (category.amount / largestCategoryAmount) * 100,
+                        5,
+                      )}%`,
+                      background: category.color,
+                    }}
+                  />
+                </span>
+              </div>
+            ))}
+          </div>
         </article>
       </section>
-    </>
-  );
-}
 
-function MetricCard({
-  label,
-  value,
-  note,
-  icon: Icon,
-  tone,
-}: {
-  label: string;
-  value: string;
-  note: string;
-  icon: typeof WalletCards;
-  tone: "neutral" | "positive" | "warning";
-}) {
-  return (
-    <article className="metric-card">
-      <div className={`metric-icon metric-${tone}`}>
-        <Icon size={18} />
-      </div>
-      <span className="metric-label">{label}</span>
-      <strong>{value}</strong>
-      <span className={`metric-note metric-note-${tone}`}>{note}</span>
-    </article>
+      <aside className="simple-insight" aria-label="SpendLens insight">
+        <div className="simple-insight-icon">
+          <Sparkles size={17} />
+        </div>
+        <div>
+          <span>SpendLens insight</span>
+          <strong>Everyday spending is down 14% this month.</strong>
+          <p>Dining and shopping are down, leaving about $186 more available.</p>
+        </div>
+        <button className="secondary-button" onClick={onAsk}>
+          Ask SpendLens
+          <ArrowUpRight size={15} />
+        </button>
+      </aside>
+    </div>
   );
 }
 
@@ -1485,38 +1345,6 @@ function TransactionDrawer({
           </div>
         )}
       </aside>
-    </div>
-  );
-}
-
-function SpendingTooltip({
-  active,
-  payload,
-}: {
-  active?: boolean;
-  payload?: Array<{ value: number; payload: { day: string } }>;
-}) {
-  if (!active || !payload?.[0]) return null;
-  return (
-    <div className="chart-tooltip">
-      <span>July {payload[0].payload.day}</span>
-      <strong>{formatCurrency(payload[0].value)}</strong>
-    </div>
-  );
-}
-
-function CategoryTooltip({
-  active,
-  payload,
-}: {
-  active?: boolean;
-  payload?: Array<{ value: number; payload: { category: string } }>;
-}) {
-  if (!active || !payload?.[0]) return null;
-  return (
-    <div className="chart-tooltip">
-      <span>{payload[0].payload.category}</span>
-      <strong>{formatCurrency(payload[0].value)}</strong>
     </div>
   );
 }
