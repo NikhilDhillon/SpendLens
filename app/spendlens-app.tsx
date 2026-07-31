@@ -283,10 +283,7 @@ export function SpendLensApp({
               summary={summary}
               categories={categories}
               accounts={accounts}
-              transactions={visibleTransactions}
-              onViewAll={() => navigate("transactions")}
               onAsk={() => navigate("ask")}
-              onSelectTransaction={setSelectedTransaction}
               displayName={displayName}
             />
           )}
@@ -516,20 +513,14 @@ function Overview({
   summary,
   categories,
   accounts,
-  transactions,
-  onViewAll,
   onAsk,
-  onSelectTransaction,
   displayName,
 }: {
   month: string;
   summary: ReturnType<typeof calculateMonthlySummary>;
   categories: ReturnType<typeof categoryBreakdown>;
   accounts: Account[];
-  transactions: Transaction[];
-  onViewAll: () => void;
   onAsk: () => void;
-  onSelectTransaction: (transaction: Transaction) => void;
   displayName: string;
 }) {
   const changeIsDown = summary.changePercent < 0;
@@ -579,23 +570,6 @@ function Overview({
       </section>
 
       <section className="simple-overview-grid">
-        <article className="panel simple-transactions-panel">
-          <div className="panel-header">
-            <div>
-              <h2>Recent transactions</h2>
-              <p>The latest activity from every account.</p>
-            </div>
-            <button className="text-button simple-link" onClick={onViewAll}>
-              View all <ChevronRight size={15} />
-            </button>
-          </div>
-          <TransactionList
-            transactions={transactions.slice(0, 5)}
-            accounts={accounts}
-            onSelect={onSelectTransaction}
-          />
-        </article>
-
         <article className="panel simple-categories-panel">
           <div className="panel-header">
             <div>
