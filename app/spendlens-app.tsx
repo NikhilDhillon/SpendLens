@@ -2,6 +2,7 @@
 
 import {
   ArrowDownLeft,
+  ArrowLeft,
   ArrowUpRight,
   Bot,
   Check,
@@ -34,6 +35,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { PlaidLinkButton } from "@/app/plaid-link-button";
 import {
   categoryColors,
@@ -84,6 +86,9 @@ export function SpendLensApp({
   const [searchTerm, setSearchTerm] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("All categories");
   const [accountFilter, setAccountFilter] = useState("All accounts");
+  const [selectedOverviewCategory, setSelectedOverviewCategory] = useState<
+    string | null
+  >(null);
   const [selectedTransaction, setSelectedTransaction] =
     useState<Transaction | null>(null);
   const [showConnect, setShowConnect] = useState(false);
@@ -198,10 +203,20 @@ export function SpendLensApp({
   }
 
   function showCategoryTransactions(category: string) {
-    setCategoryFilter(category);
-    setAccountFilter("All accounts");
-    setSearchTerm("");
-    navigate("transactions");
+    const updateCategory = () => {
+      flushSync(() => {
+        setSelectedOverviewCategory((current) =>
+          current === category ? null : category,
+        );
+      });
+    };
+
+    if (document.startViewTransition) {
+      document.startViewTransition(updateCategory);
+      return;
+    }
+
+    updateCategory();
   }
 
   const showToast = useCallback((message: string) => {
@@ -292,8 +307,11 @@ export function SpendLensApp({
               summary={summary}
               categories={categories}
               accounts={accounts}
+              transactions={transactions}
+              selectedCategory={selectedOverviewCategory}
               onAsk={() => navigate("ask")}
               onCategorySelect={showCategoryTransactions}
+              onSelectTransaction={setSelectedTransaction}
               displayName={displayName}
             />
           )}
@@ -523,16 +541,22 @@ function Overview({
   summary,
   categories,
   accounts,
+  transactions,
+  selectedCategory,
   onAsk,
   onCategorySelect,
+  onSelectTransaction,
   displayName,
 }: {
   month: string;
   summary: ReturnType<typeof calculateMonthlySummary>;
   categories: ReturnType<typeof categoryBreakdown>;
   accounts: Account[];
+  transactions: Transaction[];
+  selectedCategory: string | null;
   onAsk: () => void;
   onCategorySelect: (category: string) => void;
+  onSelectTransaction: (transaction: Transaction) => void;
   displayName: string;
 }) {
   const changeIsDown = summary.changePercent < 0;
@@ -540,6 +564,24 @@ function Overview({
     ...categories.map((category) => category.amount),
     1,
   );
+  const selectedCategoryTransactions = selectedCategory
+    ? transactionsForMonth(transactions, month)
+        .filter(
+          (transaction) =>
+            !transaction.excluded &&
+            normalizeSpendingCategory(transaction.category) ===
+              selectedCategory,
+        )
+        .sort((a, b) => b.date.localeCompare(a.date))
+    : [];
+  const selectedCategorySummary = selectedCategory
+    ? categories.find((category) => category.category === selectedCategory)
+    : undefined;
+  const selectedCategoryColor =
+    selectedCategorySummary?.color ??
+    (selectedCategory
+      ? (categoryColors[selectedCategory] ?? "#8a928d")
+      : "#8a928d");
 
   return (
     <div className="overview-simple">
@@ -573,54 +615,124 @@ function Overview({
               {changeIsDown ? "less" : "more"} than last month
             </small>
           </div>
-          <div>
-            <span>Left after spending</span>
-            <strong>{formatCurrency(summary.net)}</strong>
-            <small>From {formatCurrency(summary.income)} income</small>
-          </div>
         </div>
       </section>
 
       <section className="simple-overview-grid">
-        <article className="panel simple-categories-panel">
-          <div className="panel-header">
-            <div>
-              <h2>Where your money went</h2>
-              <p>Every spending category from this month.</p>
-            </div>
-          </div>
-          <div className="simple-category-list">
-            {categories.map((category) => (
-              <button
-                type="button"
-                className="simple-category-row"
-                key={category.category}
-                onClick={() => onCategorySelect(category.category)}
-                aria-label={`View ${category.category} transactions, ${formatCurrency(category.amount)}`}
+        <article
+          className={`panel simple-categories-panel ${
+            selectedCategory ? "category-panel-focused" : ""
+          }`}
+        >
+          <div className="category-panel-content">
+            {selectedCategory ? (
+              <section
+                className="category-focus-view"
+                id="category-transaction-list"
+                aria-labelledby="category-focus-title"
               >
-                <span className="simple-category-heading">
-                  <span>{category.category}</span>
-                  <span className="simple-category-value">
-                    <strong>{formatCurrency(category.amount)}</strong>
-                    <ChevronRight size={15} />
-                  </span>
-                </span>
                 <span
-                  className="simple-category-track"
+                  className="category-focus-accent"
+                  style={{ background: selectedCategoryColor }}
                   aria-hidden="true"
-                >
-                  <i
-                    style={{
-                      width: `${Math.max(
-                        (category.amount / largestCategoryAmount) * 100,
-                        5,
-                      )}%`,
-                      background: category.color,
-                    }}
+                />
+                <header className="category-focus-header">
+                  <div className="category-focus-identity">
+                    <button
+                      type="button"
+                      className="category-focus-back"
+                      aria-label="Back to all categories"
+                      onClick={() => onCategorySelect(selectedCategory)}
+                    >
+                      <ArrowLeft size={19} />
+                    </button>
+                    <span
+                      className="category-focus-dot"
+                      style={{ background: selectedCategoryColor }}
+                      aria-hidden="true"
+                    />
+                    <div>
+                      <h3 id="category-focus-title">{selectedCategory}</h3>
+                      <p>
+                        {selectedCategoryTransactions.length}{" "}
+                        {selectedCategoryTransactions.length === 1
+                          ? "transaction"
+                          : "transactions"}{" "}
+                        in {monthLabel(month)}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="category-focus-total">
+                    <strong>
+                      {formatCurrency(selectedCategorySummary?.amount ?? 0)}
+                    </strong>
+                    <span>Total spent</span>
+                  </div>
+                </header>
+
+                <div className="category-ledger-header" aria-hidden="true">
+                  <span>Merchant</span>
+                  <span>Date</span>
+                  <span>Amount</span>
+                </div>
+                <div className="category-ledger-rows">
+                  <TransactionList
+                    transactions={selectedCategoryTransactions}
+                    accounts={accounts}
+                    onSelect={onSelectTransaction}
                   />
-                </span>
-              </button>
-            ))}
+                </div>
+                {selectedCategoryTransactions.length === 0 && (
+                  <div className="category-ledger-empty">
+                    No transactions in this category for {monthLabel(month)}.
+                  </div>
+                )}
+              </section>
+            ) : (
+              <div className="category-overview-state">
+                <div className="panel-header">
+                  <div>
+                    <h2>Where your money went</h2>
+                    <p>Every spending category from this month.</p>
+                  </div>
+                </div>
+                <div className="simple-category-list">
+                  {categories.map((category) => (
+                    <button
+                      type="button"
+                      className="simple-category-row"
+                      key={category.category}
+                      onClick={() => onCategorySelect(category.category)}
+                      aria-expanded="false"
+                      aria-controls="category-transaction-list"
+                      aria-label={`View ${category.category} transactions, ${formatCurrency(category.amount)}`}
+                    >
+                      <span className="simple-category-heading">
+                        <span>{category.category}</span>
+                        <span className="simple-category-value">
+                          <strong>{formatCurrency(category.amount)}</strong>
+                          <ChevronRight size={15} />
+                        </span>
+                      </span>
+                      <span
+                        className="simple-category-track"
+                        aria-hidden="true"
+                      >
+                        <i
+                          style={{
+                            width: `${Math.max(
+                              (category.amount / largestCategoryAmount) * 100,
+                              5,
+                            )}%`,
+                            background: category.color,
+                          }}
+                        />
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </article>
       </section>

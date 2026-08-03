@@ -18,7 +18,7 @@ test("defines the complete SpendLens dashboard experience", async () => {
   assert.match(layout, /SpendLens — See your money clearly/);
   assert.match(dashboard, /Good morning/);
   assert.match(dashboard, /Spent this month/);
-  assert.match(dashboard, /Left after spending/);
+  assert.doesNotMatch(dashboard, /Left after spending/);
   assert.match(dashboard, /Where your money went/);
   assert.match(dashboard, /Every spending category from this month/);
   assert.doesNotMatch(dashboard, /categories\.slice\(0, 4\)/);
@@ -51,7 +51,11 @@ test("shows every spending category and groups unknown expenses as Misc", async 
   assert.match(dashboard, /categories\.map/);
   assert.doesNotMatch(dashboard, /categories\.slice\(0, 4\)/);
   assert.match(dashboard, /onCategorySelect/);
-  assert.match(dashboard, /setCategoryFilter\(category\)/);
+  assert.match(dashboard, /setSelectedOverviewCategory/);
+  assert.match(dashboard, /category-focus-view/);
+  assert.match(dashboard, /startViewTransition/);
+  assert.match(dashboard, /Back to all categories/);
+  assert.doesNotMatch(dashboard, /navigate\("transactions"\)/);
   assert.match(finance, /export function normalizeSpendingCategory/);
   assert.match(finance, /: "Misc"/);
   assert.match(plaid, /return "Misc"/);
