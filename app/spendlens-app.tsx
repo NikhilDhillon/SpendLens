@@ -120,6 +120,56 @@ const accountTypeLabels: Record<AccountType, string> = {
 /** False while SpendLens runs on simulated Sandbox data. */
 const RealBanksContext = createContext(false);
 
+type FinancialData = {
+  user: { displayName: string; aiEnabled: boolean };
+  accounts: Account[];
+  transactions: Transaction[];
+};
+
+type SyncReport = {
+  synced: number;
+  historyPending: boolean;
+  failed: Array<{ institution: string; needsReconnect: boolean }>;
+};
+
+async function fetchFinancialData() {
+  const response = await fetch("/api/finance");
+  if (response.status === 401) window.location.replace("/sign-in");
+  if (!response.ok) throw new Error("Unable to load saved financial data");
+  return (await response.json()) as FinancialData;
+}
+
+async function requestSync(onlyStale: boolean) {
+  const response = await fetch("/api/plaid/sync", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ onlyStale }),
+  });
+  const payload = (await response.json()) as SyncReport & { error?: string };
+  if (!response.ok) throw new Error(payload.error ?? "Unable to sync accounts");
+  return payload;
+}
+
+/** Explains which banks could not be updated, or null when all were. */
+function syncProblem({ failed }: SyncReport) {
+  const signIn = failed.filter((item) => item.needsReconnect);
+  if (signIn.length > 0) {
+    return `${signIn[0].institution} needs you to sign in again`;
+  }
+  if (failed.length > 0) return `Couldn't update ${failed[0].institution}`;
+  return null;
+}
+
+/** Newest month with activity, or undefined when there is none. */
+function latestMonth(transactions: Transaction[]) {
+  return transactions
+    .map(({ date }) => date.slice(0, 7))
+    .sort()
+    .at(-1);
+}
+
+/* ---------- small display helpers (presentation only) ---------- */
+
 export function SpendLensApp({
   initialDisplayName = "Nikhil",
 }: {
