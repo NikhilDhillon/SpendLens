@@ -143,6 +143,27 @@ test("saves the AI switch and checks it before calling the model", async () => {
   assert.ok(gate < aiRoute.indexOf("createSpendLensAgent({"));
 });
 
+test("keeps Ask SpendLens out of the production build", async () => {
+  const dist = new URL("dist/client/", projectRoot);
+  const files = (await readdir(dist, { recursive: true })).filter((file) =>
+    file.endsWith(".js"),
+  );
+  const bundle = (
+    await Promise.all(files.map((file) => readFile(new URL(file, dist), "utf8")))
+  ).join("\n");
+
+  assert.match(bundle, /Where your money went/);
+  assert.doesNotMatch(
+    bundle,
+    /Ask SpendLens|Ask anything about your money|Ask your money a question|AI-powered insights|\/api\/ai\/ask/,
+  );
+
+  const aiRoute = await readProjectFile("app/api/ai/ask/route.ts");
+  const gate = aiRoute.indexOf("if (!ASK_ENABLED)");
+  assert.ok(gate > 0);
+  assert.ok(gate < aiRoute.indexOf("await requireApiUser()"));
+});
+
 test("ships a complete social sharing card", async () => {
   const layout = await readProjectFile("app/layout.tsx");
   const card = await readFile(new URL("public/og.png", projectRoot));
