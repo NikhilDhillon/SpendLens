@@ -356,6 +356,44 @@ function buildInsight(
   };
 }
 
+function downloadCsv(
+  transactions: Transaction[],
+  accounts: Account[],
+  month: string,
+) {
+  const escape = (value: string) => `"${value.replace(/"/g, '""')}"`;
+  const header = [
+    "Date",
+    "Merchant",
+    "Statement",
+    "Category",
+    "Account",
+    "Amount",
+    "Status",
+  ];
+  const rows = transactions.map((transaction) => {
+    const account = accounts.find((item) => item.id === transaction.accountId);
+    return [
+      transaction.date,
+      escape(transaction.merchant),
+      escape(transaction.description),
+      escape(transaction.category),
+      escape(account ? `${account.name} ${account.mask}` : ""),
+      transaction.amount.toFixed(2),
+      transaction.status,
+    ].join(",");
+  });
+  const blob = new Blob([[header.join(","), ...rows].join("\n")], {
+    type: "text/csv;charset=utf-8",
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `spendlens-${month}.csv`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 export function SpendLensApp({
   initialDisplayName = "Nikhil",
 }: {
