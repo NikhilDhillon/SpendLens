@@ -1233,6 +1233,7 @@ function Overview({
   transactions,
   selectedCategory,
   onAsk,
+  onConnect,
   onCategorySelect,
   onSelectTransaction,
   displayName,
@@ -1244,17 +1245,24 @@ function Overview({
   transactions: Transaction[];
   selectedCategory: string | null;
   onAsk: () => void;
+  onConnect: () => void;
   onCategorySelect: (category: string) => void;
   onSelectTransaction: (transaction: Transaction) => void;
   displayName: string;
 }) {
   const changeIsDown = summary.changePercent < 0;
-  const largestCategoryAmount = Math.max(
-    ...categories.map((category) => category.amount),
-    1,
-  );
+  const changeAmount = Math.abs(summary.spending - summary.previousSpending);
+  const pending = pendingSpending(transactions, month);
+  const insight = buildInsight(transactions, month, summary);
+  const kept = summary.net;
+  const jarFill =
+    summary.income > 0 ? Math.min(Math.max(kept / summary.income, 0), 1) : 0;
+  const monthTransactions = transactionsForMonth(transactions, month);
+  const recent = [...monthTransactions]
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .slice(0, 5);
   const selectedCategoryTransactions = selectedCategory
-    ? transactionsForMonth(transactions, month)
+    ? monthTransactions
         .filter(
           (transaction) =>
             !transaction.excluded &&
@@ -1266,183 +1274,269 @@ function Overview({
   const selectedCategorySummary = selectedCategory
     ? categories.find((category) => category.category === selectedCategory)
     : undefined;
-  const selectedCategoryColor =
-    selectedCategorySummary?.color ??
-    (selectedCategory
-      ? (categoryColors[selectedCategory] ?? "#8a928d")
-      : "#8a928d");
+  const tone =
+    monthTransactions.length === 0
+      ? `Nothing in ${monthName(month)} yet.`
+      : kept < 0
+        ? `${monthName(month)} has been a heavier month.`
+        : changeIsDown
+          ? `${monthName(month)} is looking good.`
+          : `${monthName(month)} is on track.`;
+
+  if (monthTransactions.length === 0 && accounts.length === 0) {
+    return (
+      <div className="overview">
+        <section className="empty-hero card">
+          <span className="empty-hero-art" aria-hidden="true">
+            <Plus size={28} />
+          </span>
+          <h1>Good morning, {displayName}</h1>
+          <p>
+            Connect a bank or card and SpendLens will show where your money
+            goes, month by month.
+          </p>
+          <button type="button" className="btn btn-primary btn-lg" onClick={onConnect}>
+            <Plus size={18} /> Connect your first account
+          </button>
+        </section>
+      </div>
+    );
+  }
 
   return (
-    <div className="overview-simple">
+    <div className="overview">
       <section className="page-heading overview-heading">
         <div>
-          <h1>Good morning, {displayName}</h1>
-          <p>Your money in {monthLabel(month)}, at a glance.</p>
-        </div>
-        <div className="sync-status">
-          <span className="status-dot" />
-          Accounts up to date
-          <span>2m ago</span>
+          <p className="eyebrow eyebrow-plum">Good morning, {displayName}</p>
+          <h1>{tone}</h1>
         </div>
       </section>
 
-      <section className="money-summary" aria-label="Monthly summary">
-        <div className="balance-summary">
-          <span>Total balance</span>
-          <strong>{formatCurrency(totalNetWorth(accounts))}</strong>
-          <small>
-            Across {accounts.length} connected{" "}
-            {accounts.length === 1 ? "account" : "accounts"}
-          </small>
-        </div>
-        <div className="month-summary">
-          <div>
-            <span>Spent this month</span>
-            <strong>{formatCurrency(summary.spending)}</strong>
-            <small className={changeIsDown ? "summary-good" : "summary-warn"}>
-              {Math.abs(summary.changePercent).toFixed(1)}%{" "}
+      <section className="overview-grid" aria-label="Monthly summary">
+        <article className="card jar-card">
+          <svg
+            className="jar"
+            viewBox="0 0 150 190"
+            role="img"
+            aria-label={`${Math.round(jarFill * 100)}% of income kept`}
+          >
+            <rect x="45" y="4" width="60" height="18" rx="7" className="jar-lid" />
+            <defs>
+              <clipPath id="jar-shape">
+                <path d="M30 30h90c10 0 18 8 18 18v116c0 13-10 22-22 22H34c-12 0-22-9-22-22V48c0-10 8-18 18-18z" />
+              </clipPath>
+            </defs>
+            <path
+              className="jar-glass"
+              d="M30 30h90c10 0 18 8 18 18v116c0 13-10 22-22 22H34c-12 0-22-9-22-22V48c0-10 8-18 18-18z"
+            />
+            <g clipPath="url(#jar-shape)">
+              <path
+                className="jar-fill"
+                style={{ transform: `translateY(${(1 - jarFill) * 156}px)` }}
+                d="M0 30 q37 -10 75 0 t75 0 V190 H0z"
+              />
+            </g>
+            <text x="75" y="120" textAnchor="middle" className="jar-label">
+              {Math.round(jarFill * 100)}%
+            </text>
+          </svg>
+          <div className="jar-copy">
+            {kept >= 0 ? (
+              <>
+                <span className="card-label">You kept</span>
+                <Money amount={kept} className="hero-money" />
+                <p>
+                  of the {formatCurrency(summary.income)} that came in this
+                  month.
+                </p>
+              </>
+            ) : (
+              <>
+                <span className="card-label">Spent more than came in</span>
+                <Money amount={Math.abs(kept)} className="hero-money" />
+                <p>
+                  That happens. {formatCurrency(summary.spending)} went out
+                  against {formatCurrency(summary.income)} in.
+                </p>
+              </>
+            )}
+          </div>
+        </article>
+
+        <article className="card spent-card">
+          <span className="card-label">Spent this month</span>
+          <Money amount={summary.spending} className="big-money" />
+          {summary.previousSpending > 0 && (
+            <span className={`chip-stat ${changeIsDown ? "is-good" : "is-warn"}`}>
+              {changeIsDown ? "↓" : "↑"} {formatCurrency(changeAmount, { compact: true })}{" "}
               {changeIsDown ? "less" : "more"} than last month
+              <span className="sr-only">
+                ({Math.abs(summary.changePercent).toFixed(1)}%)
+              </span>
+            </span>
+          )}
+          {pending > 0 && (
+            <p className="muted small">
+              {formatCurrency(pending)} still pending isn&apos;t counted yet.
+            </p>
+          )}
+          <div className="spent-balance">
+            <span className="card-label">Total balance</span>
+            <strong className="num">{formatCurrency(totalNetWorth(accounts))}</strong>
+            <small className="muted">
+              Across {accounts.length} connected{" "}
+              {accounts.length === 1 ? "account" : "accounts"}
             </small>
           </div>
-        </div>
-      </section>
+        </article>
 
-      <section className="simple-overview-grid">
+        <aside className="card lens-card" aria-label="SpendLens insight">
+          <span className="lens-kicker">
+            <span className="lens-icon" aria-hidden="true">
+              <Sparkles size={15} />
+            </span>
+            SpendLens insight
+          </span>
+          <strong className="lens-headline">{insight.headline}</strong>
+          <p>{insight.body}</p>
+          {ASK_ENABLED && (
+            <button type="button" className="btn btn-dark" onClick={onAsk}>
+              Ask SpendLens <ArrowUpRight size={16} />
+            </button>
+          )}
+        </aside>
+
         <article
-          className={`panel simple-categories-panel ${
-            selectedCategory ? "category-panel-focused" : ""
-          }`}
+          className={`card categories-card ${selectedCategory ? "is-focused" : ""}`}
         >
-          <div className="category-panel-content">
-            {selectedCategory ? (
-              <section
-                className="category-focus-view"
-                id="category-transaction-list"
-                aria-labelledby="category-focus-title"
-              >
-                <span
-                  className="category-focus-accent"
-                  style={{ background: selectedCategoryColor }}
-                  aria-hidden="true"
-                />
-                <header className="category-focus-header">
-                  <div className="category-focus-identity">
-                    <button
-                      type="button"
-                      className="category-focus-back"
-                      aria-label="Back to all categories"
-                      onClick={() => onCategorySelect(selectedCategory)}
-                    >
-                      <ArrowLeft size={19} />
-                    </button>
-                    <span
-                      className="category-focus-dot"
-                      style={{ background: selectedCategoryColor }}
-                      aria-hidden="true"
-                    />
-                    <div>
-                      <h3 id="category-focus-title">{selectedCategory}</h3>
-                      <p>
-                        {selectedCategoryTransactions.length}{" "}
-                        {selectedCategoryTransactions.length === 1
-                          ? "transaction"
-                          : "transactions"}{" "}
-                        in {monthLabel(month)}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="category-focus-total">
-                    <strong>
-                      {formatCurrency(selectedCategorySummary?.amount ?? 0)}
-                    </strong>
-                    <span>Total spent</span>
-                  </div>
-                </header>
-
-                <div className="category-ledger-header" aria-hidden="true">
-                  <span>Merchant</span>
-                  <span>Date</span>
-                  <span>Amount</span>
+          {selectedCategory ? (
+            <section
+              className="category-focus-view"
+              id="category-transaction-list"
+              aria-labelledby="category-focus-title"
+              data-cat={categoryKey(selectedCategory)}
+            >
+              <header className="category-focus-header">
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="Back to all categories"
+                  onClick={() => onCategorySelect(selectedCategory)}
+                >
+                  <ArrowLeft size={19} />
+                </button>
+                <span className="cat-blob" aria-hidden="true">
+                  <CategoryIcon category={selectedCategory} size={22} />
+                </span>
+                <div className="category-focus-title">
+                  <h2 id="category-focus-title">{selectedCategory}</h2>
+                  <p>
+                    {selectedCategoryTransactions.length}{" "}
+                    {selectedCategoryTransactions.length === 1
+                      ? "transaction"
+                      : "transactions"}{" "}
+                    in {monthLabel(month)}
+                  </p>
                 </div>
-                <div className="category-ledger-rows">
-                  <TransactionList
-                    transactions={selectedCategoryTransactions}
-                    accounts={accounts}
-                    onSelect={onSelectTransaction}
-                  />
+                <div className="category-focus-total">
+                  <Money amount={selectedCategorySummary?.amount ?? 0} />
+                  <span>
+                    {summary.spending > 0 && selectedCategorySummary
+                      ? `${((selectedCategorySummary.amount / summary.spending) * 100).toFixed(0)}% of spending`
+                      : "Total spent"}
+                  </span>
                 </div>
-                {selectedCategoryTransactions.length === 0 && (
-                  <div className="category-ledger-empty">
-                    No transactions in this category for {monthLabel(month)}.
-                  </div>
-                )}
-              </section>
-            ) : (
-              <div className="category-overview-state">
-                <div className="panel-header">
-                  <div>
-                    <h2>Where your money went</h2>
-                    <p>Every spending category from this month.</p>
-                  </div>
+              </header>
+              <TransactionList
+                transactions={selectedCategoryTransactions}
+                accounts={accounts}
+                onSelect={onSelectTransaction}
+              />
+              {selectedCategoryTransactions.length === 0 && (
+                <div className="empty-inline">
+                  No transactions in this category for {monthLabel(month)}.
                 </div>
-                <div className="simple-category-list">
+              )}
+            </section>
+          ) : (
+            <div className="category-overview-state">
+              <div className="card-head">
+                <div>
+                  <h2>Where your money went</h2>
+                  <p>Every spending category from this month. Tap one to see its transactions.</p>
+                </div>
+              </div>
+              {categories.length === 0 ? (
+                <div className="empty-inline">
+                  No settled spending in {monthLabel(month)} yet.
+                </div>
+              ) : (
+                <div className="tile-grid">
                   {categories.map((category) => (
                     <button
                       type="button"
-                      className="simple-category-row"
+                      className="tile"
+                      data-cat={categoryKey(category.category)}
                       key={category.category}
                       onClick={() => onCategorySelect(category.category)}
                       aria-expanded="false"
                       aria-controls="category-transaction-list"
                       aria-label={`View ${category.category} transactions, ${formatCurrency(category.amount)}`}
                     >
-                      <span className="simple-category-heading">
-                        <span>{category.category}</span>
-                        <span className="simple-category-value">
-                          <strong>{formatCurrency(category.amount)}</strong>
-                          <ChevronRight size={15} />
-                        </span>
+                      <span className="cat-blob" aria-hidden="true">
+                        <CategoryIcon category={category.category} size={18} />
                       </span>
-                      <span
-                        className="simple-category-track"
-                        aria-hidden="true"
-                      >
-                        <i
-                          style={{
-                            width: `${Math.max(
-                              (category.amount / largestCategoryAmount) * 100,
-                              5,
-                            )}%`,
-                            background: category.color,
-                          }}
-                        />
+                      <span className="tile-name">{category.category}</span>
+                      <span className="tile-foot">
+                        <span className="tile-amount">
+                          {formatCurrency(category.amount)}
+                        </span>
+                        <span className="tile-share">
+                          {summary.spending > 0
+                            ? `${Math.round((category.amount / summary.spending) * 100)}%`
+                            : ""}
+                        </span>
                       </span>
                     </button>
                   ))}
                 </div>
-              </div>
-            )}
+              )}
+            </div>
+          )}
+        </article>
+
+        <article className="card lately-card">
+          <div className="card-head">
+            <div>
+              <h2>Lately</h2>
+              <p>Your most recent activity.</p>
+            </div>
           </div>
+          {recent.length === 0 ? (
+            <div className="empty-inline">No activity this month yet.</div>
+          ) : (
+            <TransactionList
+              transactions={recent}
+              accounts={accounts}
+              onSelect={onSelectTransaction}
+            />
+          )}
+          {ASK_ENABLED && (
+            <button type="button" className="ask-pill" onClick={onAsk}>
+              <span>Ask anything about your money…</span>
+              <span className="ask-pill-go" aria-hidden="true">
+                <ArrowUpRight size={18} />
+              </span>
+            </button>
+          )}
         </article>
       </section>
-
-      <aside className="simple-insight" aria-label="SpendLens insight">
-        <div className="simple-insight-icon">
-          <Sparkles size={17} />
-        </div>
-        <div>
-          <span>SpendLens insight</span>
-          <strong>Everyday spending is down 14% this month.</strong>
-          <p>Dining and shopping are down, leaving about $186 more available.</p>
-        </div>
-        <button className="secondary-button" onClick={onAsk}>
-          Ask SpendLens
-          <ArrowUpRight size={15} />
-        </button>
-      </aside>
     </div>
   );
 }
+
+/* ---------- transactions ---------- */
 
 function TransactionsView({
   month,
