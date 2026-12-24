@@ -77,4 +77,15 @@ create table public.transactions (
 create index transactions_user_date_idx on public.transactions (user_id, date desc, id);
 create index transactions_account_idx on public.transactions (account_id);
 
+create table public.category_overrides (
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  transaction_id text not null references public.transactions (id) on delete cascade,
+  original_category text not null,
+  selected_category text not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  primary key (user_id, transaction_id)
+);
+create index category_overrides_transaction_idx on public.category_overrides (transaction_id);
+
 commit;
