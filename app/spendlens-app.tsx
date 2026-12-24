@@ -1048,89 +1048,153 @@ function MonthPicker({
   );
 }
 
-function Sidebar({
+function TopNav({
   activeView,
   onNavigate,
-  mobileOpen,
-  onClose,
+  month,
+  monthOptions,
+  onMonthChange,
+  onConnect,
+  email,
+  onSignOut,
   displayName,
+  fullName,
 }: {
   activeView: View;
   onNavigate: (view: View) => void;
-  mobileOpen: boolean;
-  onClose: () => void;
+  month: string;
+  monthOptions: string[];
+  onMonthChange: (value: string) => void;
+  onConnect: () => void;
+  email: string;
+  onSignOut: () => void;
   displayName: string;
+  fullName: string;
 }) {
-  return (
-    <>
-      {mobileOpen && (
-        <button
-          className="sidebar-scrim"
-          aria-label="Close navigation"
-          onClick={onClose}
-        />
-      )}
-      <aside className={`sidebar ${mobileOpen ? "sidebar-open" : ""}`}>
-        <div className="brand">
-          <span className="brand-mark">
-            <span className="brand-lens" />
-          </span>
-          <span>SpendLens</span>
-          <button
-            className="sidebar-close"
-            aria-label="Close navigation"
-            onClick={onClose}
-          >
-            <X size={19} />
-          </button>
-        </div>
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const nameParts = (fullName || displayName).trim().split(/\s+/);
+  const initials = (
+    nameParts.length > 1
+      ? `${nameParts[0][0]}${nameParts[nameParts.length - 1][0]}`
+      : nameParts[0].slice(0, 1)
+  ).toUpperCase();
 
-        <nav className="primary-nav" aria-label="Primary navigation">
-          <p className="nav-section-label">Workspace</p>
+  useEffect(() => {
+    if (!menuOpen) return;
+    function onPointer(event: PointerEvent) {
+      if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false);
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setMenuOpen(false);
+    }
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen]);
+
+  const realBanks = useContext(RealBanksContext);
+
+  return (
+    <header className="topnav">
+      <div className="topnav-inner">
+        <button
+          type="button"
+          className="brand"
+          onClick={() => onNavigate("overview")}
+          aria-label="SpendLens home"
+        >
+          <span className="brand-word">
+            spendlens<span>.</span>
+          </span>
+        </button>
+
+        <nav className="pill-nav" aria-label="Primary navigation">
           {navItems.map((item) => (
             <button
+              type="button"
               key={item.id}
-              className={`nav-item ${activeView === item.id ? "nav-item-active" : ""}`}
+              className={`pill-nav-item ${activeView === item.id ? "is-active" : ""}`}
+              aria-current={activeView === item.id ? "page" : undefined}
               onClick={() => onNavigate(item.id)}
             >
-              <item.icon size={19} strokeWidth={1.9} />
-              <span>{item.label}</span>
-              {item.id === "ask" && <span className="nav-new">AI</span>}
+              {item.label}
             </button>
           ))}
         </nav>
 
-        <div className="sidebar-spacer" />
-        <div className="sidebar-trust">
-          <ShieldCheck size={18} />
-          <div>
-            <strong>Sandbox protected</strong>
-            <span>Only simulated bank data</span>
-          </div>
-        </div>
-        <nav className="secondary-nav" aria-label="Secondary navigation">
-          <button
-            className={`nav-item ${activeView === "settings" ? "nav-item-active" : ""}`}
-            onClick={() => onNavigate("settings")}
+        <div className="topnav-actions">
+          <span
+            className="trust-badge"
+            title={
+              realBanks
+                ? "Read-only: SpendLens can never move your money"
+                : "Sandbox protected: only simulated bank data"
+            }
           >
-            <Settings size={18} />
-            Settings
+            <ShieldCheck size={15} aria-hidden="true" />
+            <span>{realBanks ? "Read-only" : "Sandbox protected"}</span>
+          </span>
+          <MonthPicker
+            month={month}
+            options={monthOptions}
+            onChange={onMonthChange}
+          />
+          <button
+            type="button"
+            className="btn btn-primary connect-button"
+            aria-label="Connect account"
+            onClick={onConnect}
+          >
+            <Plus size={17} aria-hidden="true" />
+            <span>Connect</span>
           </button>
-          <button className="nav-item">
-            <HelpCircle size={18} />
-            Help centre
-          </button>
-        </nav>
-        <div className="profile-card">
-          <span className="avatar">ND</span>
-          <div>
-            <strong>{displayName}</strong>
-            <span>Personal workspace</span>
+          <div className="avatar-menu" ref={menuRef}>
+            <button
+              type="button"
+              className="avatar"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              aria-label={`${displayName}'s menu`}
+              onClick={() => setMenuOpen((open) => !open)}
+            >
+              {initials}
+            </button>
+            {menuOpen && (
+              <div className="menu" role="menu">
+                <div className="menu-head">
+                  <strong>{displayName}</strong>
+                  <span>{email}</span>
+                </div>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onNavigate("settings");
+                  }}
+                >
+                  <Settings size={17} /> Settings
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onSignOut();
+                  }}
+                >
+                  <LogOut size={17} /> Sign out
+                </button>
+              </div>
+            )}
           </div>
-          <MoreHorizontal size={18} />
         </div>
-      </aside>
-    </>
+      </div>
+    </header>
   );
 }
 
