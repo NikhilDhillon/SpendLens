@@ -13,6 +13,7 @@ export const merchantBrands: MerchantBrand[] = [
   { slug: "spotify", name: "Spotify", color: "#1ED760", pattern: /spotify/i },
   { slug: "youtubemusic", name: "YouTube Music", color: "#FF0000", pattern: /youtube music/i },
   { slug: "youtube", name: "YouTube", color: "#FF0000", pattern: /youtube|yt premium/i },
+  { slug: "applemusic", name: "Apple Music", color: "#FA243C", pattern: /apple music/i },
 ];
 
 const cache = new Map<string, MerchantBrand | null>();
