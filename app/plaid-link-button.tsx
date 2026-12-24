@@ -5,7 +5,7 @@ import {
   usePlaidLink,
   type PlaidLinkOnSuccessMetadata,
 } from "react-plaid-link";
-import { Building2, ChevronRight } from "lucide-react";
+import { Building2, ChevronRight, KeyRound } from "lucide-react";
 
 async function requestLinkToken(accountId?: string) {
   const response = await fetch("/api/plaid/link-token", {
@@ -155,6 +155,65 @@ export function PlaidLinkButton({
         </small>
       </div>
       <ChevronRight size={18} />
+    </button>
+  );
+}
+
+/** Reopens Plaid for a bank that wants the user to sign in again. */
+export function PlaidReconnectButton({
+  accountId,
+  institution,
+  onReconnected,
+  onError,
+}: {
+  accountId: string;
+  institution: string;
+  onReconnected: () => void;
+  onError: (message: string) => void;
+}) {
+  const [token, setToken] = useState<string | null>(null);
+  const { open, ready } = usePlaidLink({
+    token,
+    onSuccess: () => {
+      setToken(null);
+      onReconnected();
+    },
+    onExit: (error) => {
+      setToken(null);
+      if (error) onError(error.display_message ?? error.error_message);
+    },
+  });
+
+  // Link can only open once it has loaded the token requested by the click.
+  useEffect(() => {
+    if (token && ready) open();
+  }, [token, ready, open]);
+
+  const [starting, setStarting] = useState(false);
+
+  async function start() {
+    setStarting(true);
+    try {
+      const payload = await requestLinkToken(accountId);
+      if (!payload.linkToken) throw new Error("Unable to reach Plaid");
+      setToken(payload.linkToken);
+    } catch (error) {
+      onError(error instanceof Error ? error.message : "Unable to reach Plaid");
+    } finally {
+      setStarting(false);
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      className="btn btn-primary btn-sm"
+      aria-label={`Reconnect ${institution}`}
+      disabled={starting || token !== null}
+      onClick={() => void start()}
+    >
+      <KeyRound size={15} aria-hidden="true" />{" "}
+      {starting || token !== null ? "Opening…" : "Reconnect"}
     </button>
   );
 }
