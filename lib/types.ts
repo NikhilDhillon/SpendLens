@@ -1,4 +1,4 @@
-export type AccountType = "chequing" | "savings" | "credit";
+export type AccountType = "chequing" | "savings" | "credit" | "loan";
 
 export type Account = {
   id: string;
