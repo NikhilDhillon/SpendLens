@@ -417,7 +417,7 @@ Use fixed transaction fixtures to verify:
 
 The MVP is complete when:
 
-- [ ] A user can register, sign in, and sign out.
+- [x] A user can register, sign in, and sign out.
 - [ ] A user can connect at least two Plaid Sandbox institutions.
 - [ ] All accounts appear in a consolidated account overview.
 - [ ] Transaction sync is incremental and idempotent.
