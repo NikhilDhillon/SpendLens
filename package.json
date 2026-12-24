@@ -17,7 +17,6 @@
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.121.0",
     "ai": "^7.0.41",
-    "drizzle-orm": "0.45.2",
     "lucide-react": "^1.27.0",
     "next": "16.2.6",
     "plaid": "^45.0.0",
