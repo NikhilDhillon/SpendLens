@@ -32,4 +32,26 @@ create table public.plaid_items (
   unique (user_id, plaid_item_id)
 );
 
+create table public.accounts (
+  id text primary key,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  plaid_item_id text not null references public.plaid_items (id) on delete cascade,
+  plaid_account_id text not null,
+  institution_name text not null,
+  institution_short text not null,
+  name text not null,
+  mask text not null,
+  type text not null,
+  balance numeric not null,
+  available numeric,
+  currency text not null default 'CAD',
+  color text not null default '#346b55',
+  active boolean not null default true,
+  last_synced_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (user_id, plaid_account_id)
+);
+create index accounts_item_idx on public.accounts (plaid_item_id);
+
 commit;
