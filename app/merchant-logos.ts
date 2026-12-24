@@ -34,6 +34,7 @@ export const merchantBrands: MerchantBrand[] = [
   { slug: "headspace", name: "Headspace", color: "#F47D31", pattern: /headspace/i },
   { slug: "peloton", name: "Peloton", color: "#181A1D", pattern: /peloton/i },
   { slug: "strava", name: "Strava", color: "#FC4C02", pattern: /strava/i },
+  { slug: "1password", name: "1Password", color: "#145FE4", pattern: /1password/i },
 ];
 
 const cache = new Map<string, MerchantBrand | null>();
