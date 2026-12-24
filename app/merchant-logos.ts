@@ -1,0 +1,22 @@
+// Generated from Simple Icons (CC0-1.0). Logos live in public/merchant-logos.
+// Order matters: the first pattern that matches the merchant name wins.
+
+export type MerchantBrand = {
+  slug: string;
+  name: string;
+  color: string;
+  pattern: RegExp;
+};
+
+export const merchantBrands: MerchantBrand[] = [
+];
+
+const cache = new Map<string, MerchantBrand | null>();
+
+export function findMerchantBrand(merchant: string): MerchantBrand | null {
+  const key = merchant.trim().toLowerCase();
+  if (cache.has(key)) return cache.get(key) ?? null;
+  const brand = merchantBrands.find((entry) => entry.pattern.test(key)) ?? null;
+  cache.set(key, brand);
+  return brand;
+}
