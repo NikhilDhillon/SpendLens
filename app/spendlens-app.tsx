@@ -2423,6 +2423,74 @@ function ConnectModal({
   );
 }
 
+function DisconnectDialog({
+  account,
+  onCancel,
+  onConfirm,
+}: {
+  account: Account;
+  onCancel: () => void;
+  onConfirm: () => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const cancel = useCallback(() => {
+    if (!busy) onCancel();
+  }, [busy, onCancel]);
+  useEscape(cancel);
+  useEffect(() => cancelRef.current?.focus(), []);
+
+  return (
+    <div className="modal-layer" role="presentation">
+      <button
+        type="button"
+        className="scrim"
+        onClick={cancel}
+        aria-label="Keep connected"
+        tabIndex={-1}
+      />
+      <section
+        className="modal confirm-modal"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="disconnect-title"
+        aria-describedby="disconnect-body"
+      >
+        <span className="confirm-icon" aria-hidden="true">
+          <Unlink size={22} />
+        </span>
+        <h2 id="disconnect-title">Disconnect {account.institution}?</h2>
+        <p id="disconnect-body">
+          All locally imported accounts and transactions for this connection
+          will be removed. You can connect it again later.
+        </p>
+        <div className="confirm-actions">
+          <button
+            type="button"
+            className="btn btn-soft"
+            onClick={cancel}
+            ref={cancelRef}
+            disabled={busy}
+          >
+            Keep connected
+          </button>
+          <button
+            type="button"
+            className="btn btn-danger"
+            disabled={busy}
+            onClick={() => {
+              setBusy(true);
+              void onConfirm();
+            }}
+          >
+            {busy ? "Disconnecting…" : "Disconnect"}
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 function TransactionDrawer({
   transaction,
   account,
