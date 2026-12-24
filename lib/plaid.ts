@@ -10,13 +10,68 @@ import {
   type Transaction as PlaidTransaction,
 } from "plaid";
 
-export function isPlaidConfigured() {
+export function hasPlaidKeys() {
   return Boolean(env.PLAID_CLIENT_ID && env.PLAID_SECRET);
+}
+
+/**
+ * Settings that must be in place before Plaid Link opens. Checking up front
+ * matters: a connection that fails after sign-in still uses up a Plaid Item.
+ */
+export function missingPlaidSettings() {
+  const missing: string[] = [];
+  if (!env.PLAID_CLIENT_ID) missing.push("PLAID_CLIENT_ID");
+  if (!env.PLAID_SECRET) missing.push("PLAID_SECRET");
+  if ((env.TOKEN_ENCRYPTION_KEY ?? "").length < 24) {
+    missing.push("TOKEN_ENCRYPTION_KEY (at least 24 characters)");
+  }
+  return missing;
+}
+
+const RECONNECT_CODES = new Set([
+  "ITEM_LOGIN_REQUIRED",
+  "INVALID_CREDENTIALS",
+  "INVALID_MFA",
+  "ITEM_LOCKED",
+  "USER_SETUP_REQUIRED",
+  "ACCESS_NOT_GRANTED",
+]);
+
+function plaidErrorData(error: unknown) {
+  if (!error || typeof error !== "object" || !("response" in error)) return null;
+  const response = error.response;
+  if (!response || typeof response !== "object" || !("data" in response)) {
+    return null;
+  }
+  const data = response.data;
+  if (!data || typeof data !== "object") return null;
+  return data as {
+    error_code?: string;
+    error_message?: string;
+    display_message?: string | null;
+  };
+}
+
+export function plaidErrorCode(error: unknown) {
+  return plaidErrorData(error)?.error_code ?? null;
+}
+
+export function plaidErrorMessage(error: unknown, fallback: string) {
+  const data = plaidErrorData(error);
+  return (
+    data?.display_message ||
+    data?.error_message ||
+    (error instanceof Error ? error.message : fallback)
+  );
+}
+
+export function needsReconnect(error: unknown) {
+  return RECONNECT_CODES.has(plaidErrorCode(error) ?? "");
 }
 
 export function getPlaidClient() {
   if (!env.PLAID_CLIENT_ID || !env.PLAID_SECRET) {
-    throw new Error("Plaid Sandbox credentials are not configured");
+    throw new Error("Plaid credentials are not configured");
   }
 
   return new PlaidApi(
