@@ -1789,91 +1789,175 @@ function TransactionList({
 
 function AccountsView({
   accounts,
+  syncing,
   onConnect,
   onSync,
   onDisconnect,
+  onReconnected,
+  onError,
 }: {
   accounts: Account[];
+  syncing: boolean;
   onConnect: () => void;
   onSync: () => void;
   onDisconnect: (account: Account) => void;
+  onReconnected: () => void;
+  onError: (message: string) => void;
 }) {
+  const realBanks = useContext(RealBanksContext);
+  const isDebt = (account: Account) =>
+    account.type === "credit" || account.type === "loan";
+  const cash = accounts
+    .filter((account) => !isDebt(account))
+    .reduce((total, account) => total + account.balance, 0);
+  const owed = Math.max(
+    0,
+    -accounts
+      .filter(isDebt)
+      .reduce((total, account) => total + account.balance, 0),
+  );
+  const cashShare = cash + owed > 0 ? (cash / (cash + owed)) * 100 : 100;
+  const institutions = new Set(accounts.map((account) => account.institution))
+    .size;
+
   return (
     <>
       <section className="page-heading page-heading-row">
         <div>
           <p className="eyebrow">Connected money</p>
           <h1>Accounts</h1>
-          <p>Balances and connection status across your financial life.</p>
+          <p>
+            {accounts.length} {accounts.length === 1 ? "account" : "accounts"} at{" "}
+            {institutions} {institutions === 1 ? "institution" : "institutions"},
+            read-only.
+          </p>
         </div>
         <div className="heading-actions">
-          <button className="secondary-button" onClick={onSync}>
-            <RefreshCw size={16} /> Sync all
+          <button
+            type="button"
+            className={`btn btn-soft ${syncing ? "is-loading" : ""}`}
+            onClick={onSync}
+            disabled={syncing}
+          >
+            <RefreshCw size={16} className={syncing ? "spin" : ""} />
+            {syncing ? "Syncing…" : "Sync all"}
           </button>
-          <button className="primary-button" onClick={onConnect}>
+          <button type="button" className="btn btn-primary" onClick={onConnect}>
             <Plus size={17} /> Connect account
           </button>
         </div>
       </section>
 
-      <section className="account-hero">
+      <section className="card net-card">
         <div>
-          <span>Combined balance</span>
-          <strong>{formatCurrency(totalNetWorth(accounts))}</strong>
+          <span className="card-label">Combined balance</span>
+          <Money amount={totalNetWorth(accounts)} className="hero-money" />
           <small>Across {accounts.length} connected accounts</small>
         </div>
-        <div className="account-hero-icon">
-          <CircleDollarSign size={34} />
+        <div className="net-split">
+          <span className="net-bar" aria-hidden="true">
+            <i style={{ width: `${cashShare}%` }} />
+          </span>
+          <span className="net-legend">
+            <span>
+              <i className="dot dot-cash" /> Cash{" "}
+              <strong className="num">{formatCurrency(cash)}</strong>
+            </span>
+            <span>
+              <i className="dot dot-owed" />{" "}
+              {accounts.some(({ type }) => type === "loan")
+                ? "Owed"
+                : "Owed on credit"}{" "}
+              <strong className="num">{formatCurrency(owed)}</strong>
+            </span>
+          </span>
         </div>
       </section>
 
       <section className="account-grid">
-        {accounts.map((account) => (
-          <article className="account-card" key={account.id}>
-            <div className="account-card-top">
-              <span
-                className="institution-logo"
-                style={{ background: account.color }}
-              >
-                {account.institutionShort}
-              </span>
-              <div>
-                <strong>{account.institution}</strong>
-                <span>{account.name}</span>
+        {accounts.map((account) => {
+          const isOwed = isDebt(account) && account.balance <= 0;
+          return (
+            <article className="card account-card" key={account.id}>
+              <div className="account-card-top">
+                <span
+                  className="institution-logo"
+                  style={{ background: account.color }}
+                  aria-hidden="true"
+                >
+                  {account.institutionShort}
+                </span>
+                <div>
+                  <strong>{account.name}</strong>
+                  <span>
+                    {account.institution} ••{account.mask}
+                  </span>
+                </div>
               </div>
+              <div className="account-balance">
+                <span className="card-label">
+                  {isOwed ? "Owed" : "Balance"}
+                </span>
+                <strong className={`num ${isOwed ? "amount-owed" : ""}`}>
+                  {formatCurrency(Math.abs(account.balance))}
+                </strong>
+                {account.type === "credit" && account.available !== undefined && (
+                  <small className="muted">
+                    {formatCurrency(account.available)} available
+                  </small>
+                )}
+              </div>
+              <div className="account-meta">
+                <span className="badge">
+                  {accountTypeLabels[account.type]}
+                </span>
+                <span className="account-synced">
+                  <span className="status-dot" aria-hidden="true" />
+                  Synced {account.lastSynced}
+                </span>
+              </div>
+              {account.needsReconnect && (
+                <div className="account-alert">
+                  <p>
+                    {account.institution} needs you to sign in again before it
+                    shares new activity.
+                  </p>
+                  <PlaidReconnectButton
+                    accountId={account.id}
+                    institution={account.institution}
+                    onReconnected={onReconnected}
+                    onError={onError}
+                  />
+                </div>
+              )}
               <button
-                className="ghost-icon"
+                type="button"
+                className="btn btn-ghost btn-sm disconnect-button"
                 aria-label={`Disconnect ${account.institution}`}
-                title="Disconnect institution"
                 onClick={() => onDisconnect(account)}
               >
-                <MoreHorizontal size={18} />
+                <Unlink size={15} /> Disconnect
               </button>
-            </div>
-            <div className="account-balance">
-              <span>{account.type === "credit" ? "Current balance" : "Balance"}</span>
-              <strong>{formatCurrency(Math.abs(account.balance))}</strong>
-            </div>
-            <div className="account-meta">
-              <span>•••• {account.mask}</span>
-              <span className="account-synced">
-                <span className="status-dot" />
-                Synced {account.lastSynced}
-              </span>
-            </div>
-          </article>
-        ))}
-        <button className="add-account-card" onClick={onConnect}>
-          <span>
+            </article>
+          );
+        })}
+        <button type="button" className="add-account-card" onClick={onConnect}>
+          <span aria-hidden="true">
             <Plus size={22} />
           </span>
           <strong>Connect another account</strong>
-          <small>Use Plaid Sandbox to add a bank or card</small>
+          <small>
+            {realBanks
+              ? "Add another bank or card through Plaid"
+              : "Use Plaid Sandbox to add a bank or card"}
+          </small>
         </button>
       </section>
     </>
   );
 }
+
+/* ---------- ask ---------- */
 
 function AskView({
   month,
