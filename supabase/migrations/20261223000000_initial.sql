@@ -161,4 +161,37 @@ $$;
 
 -- Changes a category and remembers it for later syncs. False when the
 -- transaction does not exist or belongs to someone else.
+create function public.set_transaction_category(
+  p_user_id uuid,
+  p_transaction_id text,
+  p_category text
+) returns boolean
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_original text;
+begin
+  select category into v_original
+  from public.transactions
+  where id = p_transaction_id and user_id = p_user_id
+  for update;
+  if not found then
+    return false;
+  end if;
+
+  insert into public.category_overrides (
+    user_id, transaction_id, original_category, selected_category
+  )
+  values (p_user_id, p_transaction_id, v_original, p_category)
+  on conflict (user_id, transaction_id) do update
+    set selected_category = excluded.selected_category, updated_at = now();
+
+  update public.transactions
+  set category = p_category, updated_at = now()
+  where id = p_transaction_id and user_id = p_user_id;
+  return true;
+end;
+$$;
+
 commit;
