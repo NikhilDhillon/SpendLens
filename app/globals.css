@@ -617,3 +617,51 @@ h1, h2, h3, p { margin: 0; }
 .empty-state h3 { font: 600 22px var(--f-display); margin-top: 6px; }
 .empty-state p { color: var(--ink-2); }
 .empty-art { display: grid; place-items: center; width: 60px; height: 60px; border-radius: 20px; background: var(--plum-soft); color: var(--plum); }
+
+/* ---------- accounts ---------- */
+
+.net-card {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: end; gap: 40px; margin-bottom: 24px;
+  background: var(--hero); color: var(--hero-ink); padding: 32px;
+}
+.net-card .card-label, .net-card small { color: var(--hero-ink-2); }
+.net-card .hero-money { display: block; margin: 8px 0 6px; }
+.net-split { display: flex; flex-direction: column; gap: 12px; }
+.net-bar { display: block; height: 14px; border-radius: var(--r-pill); background: #ffb3ab; overflow: hidden; }
+.net-bar i { display: block; height: 100%; background: var(--jar-fill); border-radius: var(--r-pill); }
+.net-legend { display: flex; flex-wrap: wrap; gap: 8px 24px; color: var(--hero-ink-2); font-size: 14px; }
+.net-legend strong { color: var(--hero-ink); margin-left: 4px; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; }
+.dot-cash { background: var(--jar-fill); }
+.dot-owed { background: #ffb3ab; }
+
+.account-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px; }
+.account-card { display: flex; flex-direction: column; gap: 18px; padding: 24px; }
+.account-card-top { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.account-card-top div { display: flex; flex-direction: column; min-width: 0; }
+.account-card-top strong { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.account-card-top div span { font-size: 13px; color: var(--ink-3); }
+.institution-logo {
+  display: grid; place-items: center; width: 46px; height: 46px; border-radius: 15px; flex: none;
+  color: #fff; font: 600 13px/1 var(--f-display);
+}
+.account-balance { display: flex; flex-direction: column; gap: 2px; }
+.account-balance strong { font: 600 32px/1.1 var(--f-display); }
+.account-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--ink-3); }
+.account-synced { display: inline-flex; align-items: center; gap: 6px; }
+.status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
+.account-alert { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 14px; border-radius: 16px; background: var(--sunk); font-size: 14px; }
+.disconnect-button { align-self: flex-start; margin: -6px 0 -6px -12px; }
+.disconnect-button:hover { color: var(--bad); background: var(--bad-soft); }
+
+.add-account-card {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  min-height: 220px; padding: 24px; border-radius: var(--r-lg); border: 2px dashed var(--line-2);
+  background: transparent; text-align: center; transition: background var(--t-fast), border-color var(--t-fast);
+}
+.add-account-card:hover { background: var(--surface); border-color: var(--plum); }
+.add-account-card > span {
+  display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%;
+  background: var(--plum-soft); color: var(--plum);
+}
+.add-account-card small { color: var(--ink-3); }
