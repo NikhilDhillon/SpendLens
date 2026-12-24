@@ -10,6 +10,7 @@ export type MerchantBrand = {
 
 export const merchantBrands: MerchantBrand[] = [
   { slug: "netflix", name: "Netflix", color: "#E50914", pattern: /netflix/i },
+  { slug: "spotify", name: "Spotify", color: "#1ED760", pattern: /spotify/i },
 ];
 
 const cache = new Map<string, MerchantBrand | null>();
