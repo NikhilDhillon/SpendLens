@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@ai-sdk/react": "^4.0.44",
+    "@supabase/supabase-js": "^2.121.0",
     "ai": "^7.0.41",
     "drizzle-orm": "0.45.2",
     "lucide-react": "^1.27.0",
