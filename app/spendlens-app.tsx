@@ -394,6 +394,18 @@ function downloadCsv(
   URL.revokeObjectURL(url);
 }
 
+function readStoredTheme(): Theme {
+  if (typeof window === "undefined") return "system";
+  try {
+    const stored = window.localStorage.getItem(THEME_KEY);
+    return stored === "light" || stored === "dark" ? stored : "system";
+  } catch {
+    return "system";
+  }
+}
+
+/* ---------- app ---------- */
+
 export function SpendLensApp({
   initialDisplayName = "Nikhil",
 }: {
