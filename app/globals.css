@@ -420,3 +420,28 @@ h1, h2, h3, p { margin: 0; }
 .page-content { padding: 28px 0 80px; animation: rise var(--t-slow) var(--ease); }
 
 .tabbar { display: none; }
+
+/* ---------- headings, cards ---------- */
+
+.page-heading { margin: 16px 0 28px; }
+.page-heading h1 {
+  font: 600 52px/1.05 var(--f-display); letter-spacing: -0.015em; max-width: 18ch;
+}
+.page-heading p:not(.eyebrow) { margin-top: 10px; color: var(--ink-2); font-size: 17px; }
+.page-heading-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; }
+.heading-aside { display: flex; align-items: flex-end; gap: 24px; }
+.page-heading p.view-total { display: flex; flex-direction: column; gap: 4px; margin: 0; text-align: right; font-size: 14px; font-weight: 700; }
+.view-total strong { font: 600 32px/1 var(--f-display); color: var(--ink); }
+.heading-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
+.card {
+  background: var(--surface); border-radius: var(--r-lg); padding: 28px; box-shadow: var(--shadow-1);
+}
+.card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+.card-head h2 { font: 600 26px/1.15 var(--f-display); }
+.card-head p { margin-top: 4px; font-size: 14px; color: var(--ink-3); }
+
+.empty-inline {
+  padding: 22px; border-radius: var(--r-md); background: var(--sunk);
+  color: var(--ink-2); text-align: center; font-weight: 600;
+}
