@@ -817,3 +817,14 @@ h1, h2, h3, p { margin: 0; }
   font-weight: 700; font-size: 14px; white-space: nowrap; box-shadow: var(--shadow-2); animation: toast-in var(--t-slow) var(--ease);
 }
 .toast-check { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--jar-fill); color: #0f3a1f; flex: none; }
+
+/* ---------- motion ---------- */
+
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes pop { from { opacity: 0; transform: translateY(8px) scale(0.97); } }
+@keyframes slide-in { from { opacity: 0; transform: translateX(24px); } }
+@keyframes sheet-up { from { transform: translateY(40px); opacity: 0; } }
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 12px); } }
+
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--t-base); }
