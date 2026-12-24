@@ -42,6 +42,35 @@ values must stay server-side and must never use a `NEXT_PUBLIC_` prefix.
 Plaid's standard Sandbox test credentials are entered inside Plaid Link; they
 are not stored in this repository.
 
+## Setting up Supabase
+
+1. Create a project at [supabase.com](https://supabase.com).
+2. In **SQL Editor**, run `supabase/migrations/20261223000000_initial.sql` once.
+3. From **Project Settings > API Keys**, copy the project URL and a **secret**
+   key (`sb_secret_...`) into `SUPABASE_URL` and `SUPABASE_SECRET_KEY` in
+   `.env.local`. Never use a `NEXT_PUBLIC_` prefix or commit them.
+4. In **Authentication > URL Configuration**, set the Site URL to the address
+   people will use, and allow these redirect URLs:
+   - `http://localhost:3000/auth/confirm**`
+   - `http://localhost:3100/auth/confirm**`
+   - `https://<your site>/auth/confirm**`
+
+Before other people sign up:
+
+- Connect an email provider under **Authentication > Emails > SMTP Settings**.
+  Supabase's built-in email is for testing and sends 2 emails an hour.
+- Turn on **IP address forwarding** in **Authentication > Rate Limits**. Without
+  it, all visitors share one limit on sign-in attempts.
+- Email links only work in the browser that asked for them. To let them work
+  anywhere, change the link in these email templates:
+  - Confirm sign up:
+    `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email`
+  - Reset password:
+    `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery`
+
+The app talks to Supabase over HTTPS because OpenAI Sites does not support raw
+Postgres connections.
+
 ## Quality checks
 
 ```bash
