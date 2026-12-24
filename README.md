@@ -71,6 +71,37 @@ Before other people sign up:
 The app talks to Supabase over HTTPS because OpenAI Sites does not support raw
 Postgres connections.
 
+## Connecting real banks
+
+SpendLens uses simulated data until `PLAID_ENV` is `production`. In that mode it
+never shows demo data, and any demo accounts and leftover Sandbox connections
+for the signed-in user are removed.
+
+1. Create a Plaid account. The free Trial plan covers Canadian banks and allows
+   10 connections in total; removing one does not free its slot.
+2. In your host's secret settings, not in a file you commit, set:
+   - `PLAID_ENV=production`
+   - `PLAID_CLIENT_ID` and the **production** `PLAID_SECRET`
+   - `TOKEN_ENCRYPTION_KEY`, a random value of at least 24 characters, for
+     example from `openssl rand -base64 32`. Keep a copy: without it, saved
+     connections cannot be read and each bank has to be connected again.
+3. Deploy, open the app and choose **Connect**.
+
+**Before using real data:** anyone who can open the site can create an account,
+though each account only sees its own data. Turn off new sign-ups in Supabase if
+the site is only for you.
+
+Good to know:
+
+- Connected banks update when the app is opened, at most every six hours, or
+  with **Sync all**. There is no webhook, so nothing updates while it is closed.
+- Older history can take a few minutes to arrive after connecting.
+- Totals add balances together as they are, so USD accounts are not converted.
+- Ask SpendLens is only available in local development. Production builds hide it
+  and its AI switch, and `/api/ai/ask` returns 404 (see `lib/features.ts`).
+- In development with `AI_GATEWAY_API_KEY` set, Ask SpendLens can send balances
+  and transactions to the model unless the AI switch in Settings is off.
+
 ## Quality checks
 
 ```bash
