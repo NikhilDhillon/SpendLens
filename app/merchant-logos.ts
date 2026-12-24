@@ -70,6 +70,7 @@ export const merchantBrands: MerchantBrand[] = [
   { slug: "bookingdotcom", name: "Booking.com", color: "#003A9A", pattern: /booking\.com/i },
   { slug: "expedia", name: "Expedia", color: "#191E3B", pattern: /expedia/i },
   { slug: "trivago", name: "trivago", color: "#E32851", pattern: /trivago/i },
+  { slug: "marriott", name: "Marriott", color: "#A70023", pattern: /marriott/i },
 ];
 
 const cache = new Map<string, MerchantBrand | null>();
