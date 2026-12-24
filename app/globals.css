@@ -65,3 +65,43 @@
   --z-overlay: 60;
   --z-toast: 80;
 }
+
+/* Dark: a separate palette, deeper and calmer, not inverted pastels. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #16121b;
+  --surface: #211b28;
+  --sunk: #2a2332;
+  --raised: #2a2332;
+  --ink: #f5eff9;
+  --ink-2: #cdc3d8;
+  --ink-3: #a99db7;
+  --line: #322a3b;
+  --line-2: #433850;
+  --plum: #c2a8f5;
+  --plum-hover: #d3bff8;
+  --plum-ink: #1d1330;
+  --plum-soft: #30253f;
+  --plum-soft-ink: #dccbfb;
+  --hero: #34254f;
+  --hero-ink: #f5eff9;
+  --hero-ink-2: #d5c7ec;
+  --jar-glass: rgba(255, 255, 255, 0.06);
+  --jar-line: #cdb8f2;
+  --jar-fill: #6ccf8c;
+  --jar-label: #0f3a1f;
+  --jar-lid: #6d55a0;
+  --lens: #352c14;
+  --lens-ink: #ffeab0;
+  --lens-ink-2: #e8d49a;
+  --good: #82d9a0;
+  --good-soft: #1c3526;
+  --warn: #f4c96b;
+  --warn-soft: #3a2f14;
+  --bad: #ff8f85;
+  --bad-soft: #3e2020;
+  --ring: #c2a8f5;
+  --shadow-1: 0 1px 0 rgba(0, 0, 0, 0.3), 0 12px 30px -16px rgba(0, 0, 0, 0.7);
+  --shadow-2: 0 2px 6px rgba(0, 0, 0, 0.35), 0 24px 48px -18px rgba(0, 0, 0, 0.8);
+  --scrim: rgba(6, 4, 9, 0.62);
+}
