@@ -226,6 +226,38 @@ function CategoryIcon({ category, size }: { category: string; size: number }) {
   return <Icon size={size} strokeWidth={2.1} />;
 }
 
+// A real brand logo when we have one for the merchant, otherwise the category's icon.
+function MerchantLogo({
+  transaction,
+  large = false,
+}: {
+  transaction: Transaction;
+  large?: boolean;
+}) {
+  const brand = findMerchantBrand(transaction.merchant);
+  const size = large ? "merchant-logo merchant-logo-lg" : "merchant-logo";
+
+  if (brand) {
+    return (
+      <span
+        className={`${size} is-brand`}
+        style={{ backgroundColor: brand.color }}
+        aria-hidden="true"
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element -- tiny static SVG */}
+        <img src={`/merchant-logos/${brand.slug}.svg`} alt="" draggable={false} />
+      </span>
+    );
+  }
+
+  const key = categoryKey(transaction.category);
+  return (
+    <span className={`${size} is-category`} data-cat={key} aria-hidden="true">
+      <CategoryIcon category={key} size={large ? 28 : 20} />
+    </span>
+  );
+}
+
 export function SpendLensApp({
   initialDisplayName = "Nikhil",
 }: {
