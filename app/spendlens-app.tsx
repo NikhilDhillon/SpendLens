@@ -2340,55 +2340,82 @@ function ConnectModal({
 }: {
   onClose: () => void;
   onConnect: (institution: "rbc" | "scotia") => void;
-  onPlaidConnected: () => void;
+  onPlaidConnected: (historyPending: boolean) => void;
   onError: (message: string) => void;
 }) {
+  const realBanks = useContext(RealBanksContext);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEscape(onClose);
+  useEffect(() => closeRef.current?.focus(), []);
+
   return (
     <div className="modal-layer" role="presentation">
-      <button className="modal-scrim" onClick={onClose} aria-label="Close" />
+      <button
+        type="button"
+        className="scrim"
+        onClick={onClose}
+        aria-label="Close"
+        tabIndex={-1}
+      />
       <section
-        className="connect-modal"
+        className="modal connect-modal"
         role="dialog"
         aria-modal="true"
         aria-labelledby="connect-title"
       >
         <div className="modal-header">
           <div>
-            <span className="plaid-badge">Sandbox</span>
-            <h2 id="connect-title">Connect an institution</h2>
-            <p>Choose a simulated Plaid institution for this MVP.</p>
+            {!realBanks && <span className="badge badge-plum">Sandbox</span>}
+            <h2 id="connect-title">Connect a bank or card</h2>
+            <p>
+              {realBanks
+                ? "Your bank shares balances and transactions, read-only."
+                : "Pick a simulated institution. Nothing real is touched."}
+            </p>
           </div>
-          <button className="ghost-icon" onClick={onClose} aria-label="Close">
+          <button
+            type="button"
+            className="icon-button"
+            onClick={onClose}
+            aria-label="Close"
+            ref={closeRef}
+          >
             <X size={19} />
           </button>
         </div>
         <div className="institution-options">
           <PlaidLinkButton
+            realBanks={realBanks}
             onConnected={onPlaidConnected}
             onError={onError}
           />
-          <button onClick={() => onConnect("rbc")}>
-            <span style={{ background: "#1d55a5" }}>RBC</span>
-            <div>
-              <strong>RBC Royal Bank</strong>
-              <small>Chequing and savings</small>
-            </div>
-            <ChevronRight size={18} />
-          </button>
-          <button onClick={() => onConnect("scotia")}>
-            <span style={{ background: "#d94c45" }}>S</span>
-            <div>
-              <strong>Scotiabank</strong>
-              <small>Chequing and credit cards</small>
-            </div>
-            <ChevronRight size={18} />
-          </button>
+          {!realBanks && (
+            <>
+              <button type="button" onClick={() => onConnect("rbc")}>
+                <span style={{ background: "#1d55a5" }}>RBC</span>
+                <div>
+                  <strong>RBC Royal Bank</strong>
+                  <small>Chequing and savings</small>
+                </div>
+                <ChevronRight size={18} />
+              </button>
+              <button type="button" onClick={() => onConnect("scotia")}>
+                <span style={{ background: "#d94c45" }}>S</span>
+                <div>
+                  <strong>Scotiabank</strong>
+                  <small>Chequing and credit cards</small>
+                </div>
+                <ChevronRight size={18} />
+              </button>
+            </>
+          )}
         </div>
         <div className="modal-security">
-          <ShieldCheck size={18} />
+          <ShieldCheck size={18} aria-hidden="true" />
           <p>
-            This preview uses simulated data. SpendLens never sees or stores
-            bank passwords.
+            {realBanks
+              ? "You sign in with Plaid, not SpendLens. SpendLens never sees or stores bank passwords."
+              : "This preview uses simulated data. SpendLens never sees or stores bank passwords."}
           </p>
         </div>
       </section>
