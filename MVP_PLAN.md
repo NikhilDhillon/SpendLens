@@ -20,7 +20,7 @@ activities.
 
 ### Included
 
-- Sign-in with ChatGPT for the hosted MVP
+- Email and password sign-in through Supabase Auth
 - Plaid Link in Sandbox mode
 - Multiple connected Plaid Items per user
 - Depository and credit-card accounts
