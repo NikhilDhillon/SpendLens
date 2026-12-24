@@ -90,18 +90,18 @@ export function getPlaidClient() {
   );
 }
 
-export async function createPlaidLinkToken(userId: string) {
+/** Pass an access token to repair that connection instead of adding a new one. */
+export async function createPlaidLinkToken(
+  userId: string,
+  accessToken?: string,
+) {
   const client = getPlaidClient();
   const request: LinkTokenCreateRequest = {
     client_name: "SpendLens",
     language: "en",
     country_codes: [CountryCode.Ca],
-    products: [Products.Transactions],
     user: {
       client_user_id: await safePlaidUserId(userId),
-    },
-    transactions: {
-      days_requested: 730,
     },
   };
   if (env.PLAID_WEBHOOK_URL) request.webhook = env.PLAID_WEBHOOK_URL;
