@@ -406,16 +406,43 @@ function readStoredTheme(): Theme {
 
 /* ---------- app ---------- */
 
-export function SpendLensApp({
-  initialDisplayName = "Nikhil",
-}: {
+type SpendLensAppProps = {
   initialDisplayName?: string;
-}) {
+  realBanks: boolean;
+  currentMonth: string;
+  email: string;
+};
+
+export function SpendLensApp(props: SpendLensAppProps) {
+  return (
+    <RealBanksContext value={props.realBanks}>
+      <SpendLensShell {...props} />
+    </RealBanksContext>
+  );
+}
+
+function SpendLensShell({
+  initialDisplayName = "Nikhil",
+  realBanks,
+  currentMonth,
+  email,
+}: SpendLensAppProps) {
   const [view, setView] = useState<View>("overview");
-  const [month, setMonth] = useState("2026-07");
-  const [accounts, setAccounts] = useState<Account[]>(demoAccounts);
-  const [transactions, setTransactions] =
-    useState<Transaction[]>(demoTransactions);
+  // Demo data is only ever a stand-in for other demo data, never for real money.
+  const [accounts, setAccounts] = useState<Account[]>(
+    realBanks ? [] : demoAccounts,
+  );
+  const [transactions, setTransactions] = useState<Transaction[]>(
+    realBanks ? [] : demoTransactions,
+  );
+  const [month, setMonth] = useState(
+    () => (!realBanks && latestMonth(demoTransactions)) || currentMonth,
+  );
+  /** Once someone picks a month, new data must not move them off it. */
+  const monthPicked = useRef(false);
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "failed">(
+    realBanks ? "loading" : "ready",
+  );
   const [searchTerm, setSearchTerm] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("All categories");
   const [accountFilter, setAccountFilter] = useState("All accounts");
@@ -425,67 +452,151 @@ export function SpendLensApp({
   const [selectedTransaction, setSelectedTransaction] =
     useState<Transaction | null>(null);
   const [showConnect, setShowConnect] = useState(false);
-  const [showMobileNav, setShowMobileNav] = useState(false);
+  const [pendingDisconnect, setPendingDisconnect] = useState<Account | null>(
+    null,
+  );
+  const [syncing, setSyncing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [theme, setTheme] = useState<Theme>(readStoredTheme);
   const [displayName, setDisplayName] = useState(
     initialDisplayName.split(" ")[0] || "Nikhil",
   );
-
-  const refreshFinancialData = useCallback(async () => {
-    const response = await fetch("/api/finance");
-    if (!response.ok) throw new Error("Unable to load saved financial data");
-    const payload = (await response.json()) as {
-      user: { displayName: string };
-      accounts: Account[];
-      transactions: Transaction[];
-    };
-    setDisplayName(payload.user.displayName.split(" ")[0] || "Nikhil");
-    setAccounts(payload.accounts);
-    setTransactions(payload.transactions);
-  }, []);
+  const [fullName, setFullName] = useState(initialDisplayName);
+  /** Null until the saved setting has loaded. */
+  const [aiEnabled, setAiEnabled] = useState<boolean | null>(null);
+  const [savingAi, setSavingAi] = useState(false);
 
   useEffect(() => {
-    void fetch("/api/finance")
-      .then(async (response) => {
-        if (!response.ok) {
-          throw new Error("Unable to load saved financial data");
-        }
-        return response.json() as Promise<{
-          user: { displayName: string };
-          accounts: Account[];
-          transactions: Transaction[];
-        }>;
-      })
-      .then((payload) => {
-        setDisplayName(payload.user.displayName.split(" ")[0] || "Nikhil");
-        setAccounts(payload.accounts);
-        setTransactions(payload.transactions);
-      })
-      .catch(() => {
-        // The built-in Sandbox dataset keeps the preview useful offline.
-      });
+    const root = document.documentElement;
+    if (theme === "system") delete root.dataset.theme;
+    else root.dataset.theme = theme;
+    try {
+      if (theme === "system") window.localStorage.removeItem(THEME_KEY);
+      else window.localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      // Storage can be unavailable in private windows; the theme still applies.
+    }
+  }, [theme]);
+
+  const showToast = useCallback((message: string) => {
+    setToast(message);
+    window.setTimeout(() => setToast(null), 2600);
   }, []);
 
+  const applyFinancialData = useCallback((payload: FinancialData) => {
+    setDisplayName(payload.user.displayName.split(" ")[0] || "Nikhil");
+    setFullName(payload.user.displayName);
+    setAccounts(payload.accounts);
+    setTransactions(payload.transactions);
+    const latest = latestMonth(payload.transactions);
+    if (latest && !monthPicked.current) setMonth(latest);
+  }, []);
+
+  const refreshFinancialData = useCallback(async () => {
+    applyFinancialData(await fetchFinancialData());
+  }, [applyFinancialData]);
+
+  /** A new bank's older transactions arrive over the following minutes. */
+  const followHistory = useCallback(async () => {
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      await new Promise((resolve) => window.setTimeout(resolve, 10_000));
+      try {
+        const report = await requestSync(false);
+        await refreshFinancialData();
+        if (!report.historyPending) return;
+      } catch {
+        // Try again on the next round; "Sync all" is always there too.
+      }
+    }
+  }, [refreshFinancialData]);
+
+  const loadFinancialData = useCallback(
+    () =>
+      fetchFinancialData()
+        .then((payload) => {
+          applyFinancialData(payload);
+          setAiEnabled(payload.user.aiEnabled);
+          setLoadState("ready");
+          // Bring connected banks up to date in the background.
+          return requestSync(true)
+            .then(async (report) => {
+              if (report.synced > 0 || report.failed.length > 0) {
+                await refreshFinancialData();
+              }
+              const problem = syncProblem(report);
+              if (problem) showToast(problem);
+              if (report.historyPending) void followHistory();
+            })
+            .catch(() => {
+              // What was last saved is still shown, with its sync time.
+            });
+        })
+        .catch(() => {
+          // The built-in Sandbox dataset keeps the demo useful offline, but
+          // real accounts must say that they could not be loaded.
+          setLoadState((current) => (realBanks ? "failed" : current));
+        }),
+    [
+      applyFinancialData,
+      followHistory,
+      realBanks,
+      refreshFinancialData,
+      showToast,
+    ],
+  );
+
+  useEffect(() => {
+    void loadFinancialData();
+  }, [loadFinancialData]);
+
+  async function signOut() {
+    try {
+      const response = await fetch("/api/auth/sign-out", { method: "POST" });
+      if (!response.ok) throw new Error();
+      window.location.replace("/sign-in");
+    } catch {
+      showToast("Couldn't sign you out. Try again.");
+    }
+  }
+
+  async function saveAiEnabled(next: boolean) {
+    if (savingAi) return;
+    setSavingAi(true);
+    setAiEnabled(next);
+    try {
+      const response = await fetch("/api/settings", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ aiEnabled: next }),
+      });
+      if (!response.ok) throw new Error("Unable to save settings");
+      showToast(next ? "AI insights enabled" : "AI insights disabled");
+    } catch {
+      setAiEnabled(!next);
+      showToast(
+        `Couldn't save that. AI insights are still ${next ? "off" : "on"}.`,
+      );
+    } finally {
+      setSavingAi(false);
+    }
+  }
+
   async function syncAccounts() {
+    if (syncing) return;
+    setSyncing(true);
     showToast("Syncing connected accounts…");
     try {
-      const response = await fetch("/api/plaid/sync", { method: "POST" });
-      if (!response.ok) {
-        const payload = (await response.json()) as { error?: string };
-        throw new Error(payload.error ?? "Unable to sync accounts");
-      }
+      const report = await requestSync(false);
       await refreshFinancialData();
-      showToast("All accounts are up to date");
+      showToast(syncProblem(report) ?? "All accounts are up to date");
     } catch (error) {
       showToast(error instanceof Error ? error.message : "Sync failed");
+    } finally {
+      setSyncing(false);
     }
   }
 
   async function disconnectAccount(account: Account) {
-    const confirmed = window.confirm(
-      `Disconnect ${account.institution}? All locally imported accounts and transactions for this connection will be removed.`,
-    );
-    if (!confirmed) return;
     try {
       const response = await fetch("/api/plaid/disconnect", {
         method: "POST",
@@ -500,6 +611,8 @@ export function SpendLensApp({
       showToast(`${account.institution} disconnected`);
     } catch (error) {
       showToast(error instanceof Error ? error.message : "Disconnect failed");
+    } finally {
+      setPendingDisconnect(null);
     }
   }
 
@@ -509,6 +622,14 @@ export function SpendLensApp({
   );
   const categories = useMemo(
     () => categoryBreakdown(transactions, month),
+    [transactions, month],
+  );
+  /** Months with activity, newest first. The month on screen is always included. */
+  const monthOptions = useMemo(
+    () =>
+      [...new Set([month, ...transactions.map(({ date }) => date.slice(0, 7))])]
+        .sort()
+        .reverse(),
     [transactions, month],
   );
   const visibleTransactions = transactionsForMonth(transactions, month).filter(
@@ -532,7 +653,7 @@ export function SpendLensApp({
 
   function navigate(nextView: View) {
     setView(nextView);
-    setShowMobileNav(false);
+    window.scrollTo({ top: 0 });
   }
 
   function showCategoryTransactions(category: string) {
@@ -552,11 +673,6 @@ export function SpendLensApp({
     updateCategory();
   }
 
-  const showToast = useCallback((message: string) => {
-    setToast(message);
-    window.setTimeout(() => setToast(null), 2600);
-  }, []);
-
   function updateCategory(transactionId: string, category: string) {
     setTransactions((current) =>
       current.map((transaction) =>
@@ -568,7 +684,7 @@ export function SpendLensApp({
     setSelectedTransaction((current) =>
       current?.id === transactionId ? { ...current, category } : current,
     );
-    showToast("Category updated");
+    showToast(`Category updated to ${category}`);
     void fetch("/api/transactions/category", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -614,27 +730,50 @@ export function SpendLensApp({
 
   return (
     <div className="app-frame">
-      <Sidebar
+      <a className="skip-link" href="#main-content">
+        Skip to content
+      </a>
+      <TopNav
         activeView={view}
         onNavigate={navigate}
-        mobileOpen={showMobileNav}
-        onClose={() => setShowMobileNav(false)}
+        month={month}
+        monthOptions={monthOptions}
+        onMonthChange={(next) => {
+          monthPicked.current = true;
+          setMonth(next);
+        }}
+        onConnect={() => setShowConnect(true)}
+        email={email}
+        onSignOut={() => void signOut()}
         displayName={displayName}
+        fullName={fullName}
       />
 
-      <main className="main-shell">
-        <Topbar
-          month={month}
-          onMonthChange={setMonth}
-          searchTerm={searchTerm}
-          onSearchChange={setSearchTerm}
-          showSearch={view === "transactions"}
-          onConnect={() => setShowConnect(true)}
-          onMenu={() => setShowMobileNav(true)}
-        />
-
+      <main className="main-shell" id="main-content">
         <div className="page-content">
-          {view === "overview" && (
+          {loadState !== "ready" && view !== "settings" && (
+            <section className="empty-hero card" aria-live="polite">
+              {loadState === "loading" ? (
+                <p>Loading your accounts…</p>
+              ) : (
+                <>
+                  <h1>Your accounts didn&apos;t load</h1>
+                  <p>Nothing has been lost. Check your connection and try again.</p>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-lg"
+                    onClick={() => {
+                      setLoadState("loading");
+                      void loadFinancialData();
+                    }}
+                  >
+                    <RefreshCw size={18} /> Try again
+                  </button>
+                </>
+              )}
+            </section>
+          )}
+          {loadState === "ready" && view === "overview" && (
             <Overview
               month={month}
               summary={summary}
@@ -643,58 +782,95 @@ export function SpendLensApp({
               transactions={transactions}
               selectedCategory={selectedOverviewCategory}
               onAsk={() => navigate("ask")}
+              onConnect={() => setShowConnect(true)}
               onCategorySelect={showCategoryTransactions}
               onSelectTransaction={setSelectedTransaction}
               displayName={displayName}
             />
           )}
-          {view === "transactions" && (
+          {loadState === "ready" && view === "transactions" && (
             <TransactionsView
               month={month}
               transactions={visibleTransactions}
               accounts={accounts}
+              searchTerm={searchTerm}
+              onSearchChange={setSearchTerm}
               categoryFilter={categoryFilter}
               accountFilter={accountFilter}
               onCategoryFilter={setCategoryFilter}
               onAccountFilter={setAccountFilter}
               onSelectTransaction={setSelectedTransaction}
+              onExport={() => {
+                downloadCsv(visibleTransactions, accounts, month);
+                showToast(
+                  `Exported ${visibleTransactions.length} transactions`,
+                );
+              }}
             />
           )}
-          {view === "accounts" && (
+          {loadState === "ready" && view === "accounts" && (
             <AccountsView
               accounts={accounts}
+              syncing={syncing}
               onConnect={() => setShowConnect(true)}
               onSync={() => void syncAccounts()}
-              onDisconnect={(account) => void disconnectAccount(account)}
+              onDisconnect={setPendingDisconnect}
+              onReconnected={() => void syncAccounts()}
+              onError={showToast}
             />
           )}
-          {view === "ask" && (
+          {ASK_ENABLED && loadState === "ready" && view === "ask" && (
             <AskView
               month={month}
               transactions={transactions}
+              aiEnabled={aiEnabled}
               onToast={showToast}
             />
           )}
           {view === "settings" && (
             <SettingsView
               accountCount={accounts.length}
+              institutionCount={
+                new Set(accounts.map((account) => account.institution)).size
+              }
+              theme={theme}
+              onThemeChange={setTheme}
+              aiEnabled={aiEnabled}
+              onAiEnabledChange={(next) => void saveAiEnabled(next)}
+              onManage={() => navigate("accounts")}
               onConnect={() => setShowConnect(true)}
               onToast={showToast}
+              email={email}
+              onSignOut={() => void signOut()}
             />
           )}
         </div>
       </main>
 
+      <TabBar activeView={view} onNavigate={navigate} />
+
       {showConnect && (
         <ConnectModal
           onClose={() => setShowConnect(false)}
           onConnect={(institution) => void connectDemoInstitution(institution)}
-          onPlaidConnected={() => {
+          onPlaidConnected={(historyPending) => {
             void refreshFinancialData();
             setShowConnect(false);
-            showToast("Institution connected through Plaid Sandbox");
+            showToast(
+              historyPending
+                ? "Connected. Older transactions will appear over the next few minutes."
+                : "Bank connected",
+            );
+            if (historyPending) void followHistory();
           }}
           onError={showToast}
+        />
+      )}
+      {pendingDisconnect && (
+        <DisconnectDialog
+          account={pendingDisconnect}
+          onCancel={() => setPendingDisconnect(null)}
+          onConfirm={() => disconnectAccount(pendingDisconnect)}
         />
       )}
       {selectedTransaction && (
@@ -718,6 +894,8 @@ export function SpendLensApp({
     </div>
   );
 }
+
+/* ---------- navigation ---------- */
 
 function Sidebar({
   activeView,
