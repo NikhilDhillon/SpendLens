@@ -104,6 +104,12 @@ export async function createPlaidLinkToken(
       client_user_id: await safePlaidUserId(userId),
     },
   };
+  if (accessToken) {
+    request.access_token = accessToken;
+  } else {
+    request.products = [Products.Transactions];
+    request.transactions = { days_requested: 730 };
+  }
   if (env.PLAID_WEBHOOK_URL) request.webhook = env.PLAID_WEBHOOK_URL;
 
   const response = await client.linkTokenCreate(request);
@@ -126,23 +132,26 @@ export function mapPlaidAccount(
 
   return {
     id: `${context.userId}:${account.account_id}`,
-    userId: context.userId,
-    plaidItemId: context.itemId,
-    plaidAccountId: account.account_id,
-    institutionName: context.institutionName,
-    institutionShort: context.institutionShort,
+    user_id: context.userId,
+    plaid_item_id: context.itemId,
+    plaid_account_id: account.account_id,
+    institution_name: context.institutionName,
+    institution_short: context.institutionShort,
     name: account.name,
     mask: account.mask ?? "••••",
     type,
-    balance: type === "credit" ? -Math.abs(currentBalance) : currentBalance,
+    // Plaid reports what is owed as a positive number.
+    balance:
+      type === "credit" || type === "loan" ? -currentBalance : currentBalance,
     available: account.balances.available,
     currency:
       account.balances.iso_currency_code ??
       account.balances.unofficial_currency_code ??
       "CAD",
     color: context.color,
-    lastSyncedAt: context.syncedAt,
-    updatedAt: context.syncedAt,
+    active: true,
+    last_synced_at: context.syncedAt,
+    updated_at: context.syncedAt,
   };
 }
 
@@ -150,7 +159,7 @@ export function mapPlaidTransaction(
   transaction: PlaidTransaction,
   userId: string,
   categoryOverride?: string,
-) {
+): SyncedTransaction {
   const merchant = transaction.merchant_name ?? transaction.name;
   const category =
     categoryOverride ?? mapPlaidCategory(transaction, transaction.name);
@@ -158,21 +167,19 @@ export function mapPlaidTransaction(
 
   return {
     id: `${userId}:${transaction.transaction_id}`,
-    userId,
-    accountId: `${userId}:${transaction.account_id}`,
-    plaidTransactionId: transaction.transaction_id,
-    pendingTransactionId: transaction.pending_transaction_id,
+    account_id: `${userId}:${transaction.account_id}`,
+    plaid_transaction_id: transaction.transaction_id,
+    pending_transaction_id: transaction.pending_transaction_id,
     date: transaction.date,
-    authorizedDate: transaction.authorized_date,
+    authorized_date: transaction.authorized_date,
     merchant,
     description: transaction.original_description ?? transaction.name,
     category,
     amount: -transaction.amount,
     status: transaction.pending ? "pending" : "posted",
     excluded: shouldExcludeTransaction(category, transaction.name),
-    logoText: visual.text,
-    logoColor: visual.color,
-    updatedAt: new Date().toISOString(),
+    logo_text: visual.text,
+    logo_color: visual.color,
   };
 }
 
@@ -203,6 +210,7 @@ export function institutionVisual(name: string) {
 
 function mapAccountType(type: string, subtype: string | null) {
   if (type === "credit") return "credit";
+  if (type === "loan") return "loan";
   if (subtype === "savings") return "savings";
   return "chequing";
 }
