@@ -289,6 +289,73 @@ function pendingSpending(transactions: Transaction[], month: string) {
   );
 }
 
+/** A one-line insight computed from the month's own data. */
+function buildInsight(
+  transactions: Transaction[],
+  month: string,
+  summary: ReturnType<typeof calculateMonthlySummary>,
+) {
+  const current = categoryBreakdown(transactions, month);
+  const previous = categoryBreakdown(transactions, previousMonth(month));
+  const previousName = monthName(previousMonth(month));
+  const overall =
+    summary.previousSpending > 0
+      ? ` Overall you spent ${Math.abs(summary.changePercent).toFixed(1)}% ${
+          summary.changePercent <= 0 ? "less" : "more"
+        } than in ${previousName}.`
+      : "";
+
+  let biggest:
+    | { category: string; now: number; before: number; diff: number }
+    | undefined;
+  for (const category of current) {
+    const before = previous.find(
+      (item) => item.category === category.category,
+    );
+    if (!before) continue;
+    const diff = category.amount - before.amount;
+    if (Math.abs(diff) < 1) continue;
+    if (!biggest || Math.abs(diff) > Math.abs(biggest.diff)) {
+      biggest = {
+        category: category.category,
+        now: category.amount,
+        before: before.amount,
+        diff,
+      };
+    }
+  }
+
+  if (biggest) {
+    const ratio = biggest.now / biggest.before;
+    const change = Math.abs((ratio - 1) * 100).toFixed(0);
+    const phrase =
+      ratio >= 1.8 && ratio <= 2.3
+        ? "roughly doubled"
+        : ratio > 2.3
+          ? `is ${ratio.toFixed(1)}× higher`
+          : ratio > 1
+            ? `is up ${change}%`
+            : `is down ${change}%`;
+    return {
+      headline: `${biggest.category} ${phrase} compared with ${previousName}.`,
+      body: `${formatCurrency(biggest.now)} this month, compared with ${formatCurrency(biggest.before)} in ${previousName}.${overall}`,
+    };
+  }
+
+  const top = current[0];
+  if (top && summary.spending > 0) {
+    return {
+      headline: `${top.category} was your biggest category.`,
+      body: `${formatCurrency(top.amount)}, which is ${((top.amount / summary.spending) * 100).toFixed(0)}% of what you spent in ${monthName(month)}.${overall}`,
+    };
+  }
+
+  return {
+    headline: "Nothing to compare yet.",
+    body: "Once a few transactions settle, SpendLens will point out what changed.",
+  };
+}
+
 export function SpendLensApp({
   initialDisplayName = "Nikhil",
 }: {
