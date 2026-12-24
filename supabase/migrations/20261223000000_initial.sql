@@ -201,4 +201,13 @@ alter table public.transactions enable row level security;
 alter table public.category_overrides enable row level security;
 alter table public.ai_usage enable row level security;
 
+revoke all on
+  public.profiles, public.plaid_items, public.accounts, public.transactions,
+  public.category_overrides, public.ai_usage
+from anon, authenticated;
+grant select, insert, update, delete on
+  public.profiles, public.plaid_items, public.accounts, public.transactions,
+  public.category_overrides, public.ai_usage
+to service_role;
+
 commit;
