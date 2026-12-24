@@ -1,42 +1,60 @@
 "use client";
 
 import {
-  ArrowDownLeft,
   ArrowLeft,
+  ArrowLeftRight,
   ArrowUpRight,
-  Bot,
+  CarFront,
+  ChartColumn,
   Check,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
-  CircleDollarSign,
-  HelpCircle,
+  Download,
+  HeartPulse,
+  House,
   Landmark,
-  LayoutDashboard,
-  Link2,
-  ListFilter,
   LogOut,
-  Menu,
   MessageCircleMore,
-  MoreHorizontal,
+  Monitor,
+  Moon,
+  Plane,
   Plus,
+  Receipt,
+  ReceiptText,
   RefreshCw,
+  Repeat,
   Search,
   Send,
   Settings,
   ShieldCheck,
+  ShoppingBag,
+  ShoppingBasket,
   Sparkles,
-  WalletCards,
+  Sun,
+  Unlink,
+  UtensilsCrossed,
+  Wallet,
   X,
+  Zap,
+  type LucideIcon,
 } from "lucide-react";
 import {
+  createContext,
   FormEvent,
   useCallback,
+  useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { flushSync } from "react-dom";
-import { PlaidLinkButton } from "@/app/plaid-link-button";
+import { findMerchantBrand } from "@/app/merchant-logos";
+import {
+  PlaidLinkButton,
+  PlaidReconnectButton,
+} from "@/app/plaid-link-button";
 import {
   categoryColors,
   demoAccounts,
@@ -53,7 +71,8 @@ import {
   totalNetWorth,
   transactionsForMonth,
 } from "@/lib/finance";
-import type { Account, Transaction } from "@/lib/types";
+import { ASK_ENABLED } from "@/lib/features";
+import type { Account, AccountType, Transaction } from "@/lib/types";
 
 type View = "overview" | "transactions" | "accounts" | "ask" | "settings";
 
