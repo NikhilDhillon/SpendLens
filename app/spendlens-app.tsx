@@ -170,6 +170,36 @@ function latestMonth(transactions: Transaction[]) {
 
 /* ---------- small display helpers (presentation only) ---------- */
 
+function previousMonth(month: string) {
+  const date = new Date(`${month}-01T12:00:00Z`);
+  date.setUTCMonth(date.getUTCMonth() - 1);
+  return date.toISOString().slice(0, 7);
+}
+
+function monthName(month: string) {
+  return new Intl.DateTimeFormat("en-CA", {
+    month: "long",
+    timeZone: "UTC",
+  }).format(new Date(`${month}-01T12:00:00Z`));
+}
+
+function shortDate(date: string) {
+  return new Intl.DateTimeFormat("en-CA", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${date}T12:00:00Z`));
+}
+
+function dayHeading(date: string) {
+  return new Intl.DateTimeFormat("en-CA", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${date}T12:00:00Z`));
+}
+
 export function SpendLensApp({
   initialDisplayName = "Nikhil",
 }: {
