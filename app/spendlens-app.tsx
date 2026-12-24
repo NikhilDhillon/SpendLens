@@ -2161,14 +2161,35 @@ function AskView({
 
 function SettingsView({
   accountCount,
+  institutionCount,
+  theme,
+  onThemeChange,
+  aiEnabled,
+  onAiEnabledChange,
+  onManage,
   onConnect,
   onToast,
+  email,
+  onSignOut,
 }: {
   accountCount: number;
+  institutionCount: number;
+  theme: Theme;
+  onThemeChange: (theme: Theme) => void;
+  aiEnabled: boolean | null;
+  onAiEnabledChange: (next: boolean) => void;
+  onManage: () => void;
   onConnect: () => void;
   onToast: (message: string) => void;
+  email: string;
+  onSignOut: () => void;
 }) {
-  const [aiEnabled, setAiEnabled] = useState(true);
+  const realBanks = useContext(RealBanksContext);
+  const themes: Array<{ id: Theme; label: string; icon: typeof Sun }> = [
+    { id: "light", label: "Light", icon: Sun },
+    { id: "dark", label: "Dark", icon: Moon },
+    { id: "system", label: "System", icon: Monitor },
+  ];
 
   return (
     <>
@@ -2176,88 +2197,130 @@ function SettingsView({
         <div>
           <p className="eyebrow">Preferences</p>
           <h1>Settings</h1>
-          <p>Manage connected data, AI preferences, and your workspace.</p>
+          <p>
+            {ASK_ENABLED
+              ? "Connected data, the assistant, appearance and your session."
+              : "Connected data, appearance and your session."}
+          </p>
         </div>
       </section>
       <section className="settings-layout">
-        <article className="panel settings-card">
-          <div className="settings-heading">
-            <span>
-              <Link2 size={19} />
-            </span>
-            <div>
-              <h2>Connected accounts</h2>
-              <p>{accountCount} active Sandbox connections</p>
-            </div>
-            <button className="secondary-button" onClick={onConnect}>
-              Manage
+        <h2 className="settings-group">Your data</h2>
+        <article className="card settings-card">
+          <span className="settings-icon" aria-hidden="true">
+            <Landmark size={19} />
+          </span>
+          <div>
+            <h3>Connected accounts</h3>
+            <p>
+              {accountCount} {accountCount === 1 ? "account" : "accounts"} at{" "}
+              {institutionCount}{" "}
+              {institutionCount === 1 ? "institution" : "institutions"}
+              {realBanks ? ", read-only." : ", all Sandbox connections."}
+            </p>
+          </div>
+          <div className="settings-actions">
+            <button type="button" className="btn btn-soft" onClick={onManage}>
+              Manage accounts
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={onConnect}>
+              Connect
             </button>
           </div>
         </article>
-        <article className="panel settings-card">
-          <div className="settings-heading">
-            <span>
+        {ASK_ENABLED && (
+          <article className="card settings-card">
+            <span className="settings-icon" aria-hidden="true">
               <Sparkles size={19} />
             </span>
             <div>
-              <h2>AI-powered insights</h2>
-              <p>Allow aggregated financial data to generate explanations.</p>
+              <h3 id="ai-toggle-label">AI-powered insights</h3>
+              <p>
+                Let an AI model read your spending, transactions and balances to
+                answer questions in Ask SpendLens. When this is off, nothing is
+                sent to it and you get simpler built-in answers.
+              </p>
             </div>
             <label className="toggle">
               <input
                 type="checkbox"
-                checked={aiEnabled}
-                onChange={(event) => {
-                  setAiEnabled(event.target.checked);
-                  onToast(
-                    event.target.checked
-                      ? "AI insights enabled"
-                      : "AI insights disabled",
-                  );
-                }}
+                aria-labelledby="ai-toggle-label"
+                checked={aiEnabled ?? false}
+                disabled={aiEnabled === null}
+                onChange={(event) => onAiEnabledChange(event.target.checked)}
               />
               <span />
             </label>
+          </article>
+        )}
+        <article className="card settings-card">
+          <span className="settings-icon" aria-hidden="true">
+            <ShieldCheck size={19} />
+          </span>
+          <div>
+            <h3>Privacy and data</h3>
+            <p>Review retention or export everything SpendLens has imported.</p>
+          </div>
+          <button
+            type="button"
+            className="btn btn-soft"
+            onClick={() => onToast("Data export prepared")}
+          >
+            Export data
+          </button>
+        </article>
+
+        <h2 className="settings-group">Appearance</h2>
+        <article className="card settings-card">
+          <span className="settings-icon" aria-hidden="true">
+            <Sun size={19} />
+          </span>
+          <div>
+            <h3>Theme</h3>
+            <p>System follows your device&apos;s light or dark setting.</p>
+          </div>
+          <div className="segmented" role="radiogroup" aria-label="Theme">
+            {themes.map((option) => (
+              <button
+                type="button"
+                role="radio"
+                key={option.id}
+                aria-checked={theme === option.id}
+                className={theme === option.id ? "is-on" : ""}
+                onClick={() => onThemeChange(option.id)}
+              >
+                <option.icon size={15} aria-hidden="true" />
+                {option.label}
+              </button>
+            ))}
           </div>
         </article>
-        <article className="panel settings-card">
-          <div className="settings-heading">
-            <span>
-              <ShieldCheck size={19} />
-            </span>
-            <div>
-              <h2>Privacy and data</h2>
-              <p>Review retention or delete all imported Sandbox data.</p>
-            </div>
-            <button
-              className="secondary-button"
-              onClick={() => onToast("Data export prepared")}
-            >
-              Export data
-            </button>
+
+        <h2 className="settings-group">Session</h2>
+        <article className="card settings-card">
+          <span className="settings-icon" aria-hidden="true">
+            <LogOut size={19} />
+          </span>
+          <div>
+            <h3>Sign out</h3>
+            <p>Signed in as {email}</p>
           </div>
+          <button type="button" className="btn btn-soft" onClick={onSignOut}>
+            Sign out
+          </button>
         </article>
-        <article className="panel settings-card">
-          <div className="settings-heading">
-            <span>
-              <LogOut size={19} />
-            </span>
-            <div>
-              <h2>Session</h2>
-              <p>Sign out of your SpendLens workspace.</p>
-            </div>
-            <button
-              className="secondary-button"
-              onClick={() => onToast("Sign-out is managed by the host")}
-            >
-              Sign out
-            </button>
-          </div>
-        </article>
+        <p className="sandbox-note">
+          <ShieldCheck size={16} aria-hidden="true" />
+          {realBanks
+            ? "Read-only: SpendLens can't move your money, and never sees or stores bank passwords."
+            : "Sandbox protected: SpendLens only sees simulated bank data and never stores bank passwords."}
+        </p>
       </section>
     </>
   );
 }
+
+/* ---------- overlays ---------- */
 
 function ConnectModal({
   onClose,
