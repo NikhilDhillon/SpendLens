@@ -67,6 +67,7 @@ export const merchantBrands: MerchantBrand[] = [
   { slug: "shell", name: "Shell", color: "#FFD500", pattern: /\bshell\b/i },
   { slug: "aircanada", name: "Air Canada", color: "#F01428", pattern: /air canada/i },
   { slug: "airbnb", name: "Airbnb", color: "#FF5A5F", pattern: /airbnb/i },
+  { slug: "bookingdotcom", name: "Booking.com", color: "#003A9A", pattern: /booking\.com/i },
 ];
 
 const cache = new Map<string, MerchantBrand | null>();
