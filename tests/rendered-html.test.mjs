@@ -72,6 +72,17 @@ test("keeps accounts and data behind Supabase sign-in", async () => {
   assert.doesNotMatch(schema, /create policy|to (anon|authenticated)/);
 });
 
+test("keeps the Supabase secret key out of browser code", async () => {
+  const dist = new URL("dist/client/", projectRoot);
+  const files = (await readdir(dist, { recursive: true })).filter((file) =>
+    file.endsWith(".js"),
+  );
+  for (const file of files) {
+    const code = await readFile(new URL(file, dist), "utf8");
+    assert.doesNotMatch(code, /SUPABASE_SECRET_KEY|sb_secret_/, file);
+  }
+});
+
 test("shows every spending category and groups unknown expenses as Misc", async () => {
   const [dashboard, finance, plaid, demoData] = await Promise.all([
     readProjectFile("app/spendlens-app.tsx"),
