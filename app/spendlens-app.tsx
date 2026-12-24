@@ -258,6 +258,24 @@ function MerchantLogo({
   );
 }
 
+function splitCurrency(amount: number) {
+  const formatted = formatCurrency(amount);
+  const dot = formatted.lastIndexOf(".");
+  return dot === -1
+    ? { whole: formatted, cents: "" }
+    : { whole: formatted.slice(0, dot), cents: formatted.slice(dot) };
+}
+
+function Money({ amount, className }: { amount: number; className?: string }) {
+  const { whole, cents } = splitCurrency(amount);
+  return (
+    <span className={`money ${className ?? ""}`}>
+      {whole}
+      <span className="money-cents">{cents}</span>
+    </span>
+  );
+}
+
 export function SpendLensApp({
   initialDisplayName = "Nikhil",
 }: {
