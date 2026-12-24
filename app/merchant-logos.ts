@@ -82,6 +82,7 @@ export const merchantBrands: MerchantBrand[] = [
   { slug: "nike", name: "Nike", color: "#111111", pattern: /\bnike\b/i },
   { slug: "adidas", name: "Adidas", color: "#000000", pattern: /adidas/i },
   { slug: "handm", name: "H&M", color: "#E50010", pattern: /^h ?& ?m\b|\bh&m\b/i },
+  { slug: "rakutenkobo", name: "Rakuten Kobo", color: "#BF0000", pattern: /\bkobo\b/i },
 ];
 
 const cache = new Map<string, MerchantBrand | null>();
