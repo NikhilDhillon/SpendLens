@@ -88,4 +88,18 @@ create table public.category_overrides (
 );
 create index category_overrides_transaction_idx on public.category_overrides (transaction_id);
 
+create table public.ai_usage (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  feature text not null,
+  model text not null,
+  input_tokens integer not null default 0,
+  output_tokens integer not null default 0,
+  status text not null,
+  created_at timestamptz not null default now()
+);
+create index ai_usage_user_date_idx on public.ai_usage (user_id, created_at);
+
+-- Saves one bank sync. A function call is one database transaction, so the
+-- cursor only moves on if every change before it was saved.
 commit;
