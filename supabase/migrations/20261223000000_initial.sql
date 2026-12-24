@@ -102,4 +102,63 @@ create index ai_usage_user_date_idx on public.ai_usage (user_id, created_at);
 
 -- Saves one bank sync. A function call is one database transaction, so the
 -- cursor only moves on if every change before it was saved.
+create function public.save_plaid_sync(
+  p_user_id uuid,
+  p_item_id text,
+  p_transactions jsonb,
+  p_removed text[],
+  p_cursor text
+) returns void
+language plpgsql
+set search_path = ''
+as $$
+begin
+  insert into public.transactions (
+    id, user_id, account_id, plaid_transaction_id, pending_transaction_id,
+    date, authorized_date, merchant, description, category, amount, status,
+    excluded, logo_text, logo_color
+  )
+  select
+    t.id, p_user_id, t.account_id, t.plaid_transaction_id,
+    t.pending_transaction_id, t.date, t.authorized_date, t.merchant,
+    t.description, t.category, t.amount, t.status, t.excluded, t.logo_text,
+    t.logo_color
+  from jsonb_to_recordset(p_transactions) as t (
+    id text, account_id text, plaid_transaction_id text,
+    pending_transaction_id text, date date, authorized_date date,
+    merchant text, description text, category text, amount numeric,
+    status text, excluded boolean, logo_text text, logo_color text
+  )
+  where exists (
+    select 1 from public.accounts a
+    where a.id = t.account_id and a.user_id = p_user_id
+  )
+  on conflict (id) do update set
+    account_id = excluded.account_id,
+    pending_transaction_id = excluded.pending_transaction_id,
+    date = excluded.date,
+    authorized_date = excluded.authorized_date,
+    merchant = excluded.merchant,
+    description = excluded.description,
+    category = excluded.category,
+    amount = excluded.amount,
+    status = excluded.status,
+    excluded = excluded.excluded,
+    logo_text = excluded.logo_text,
+    logo_color = excluded.logo_color,
+    updated_at = now()
+  where public.transactions.user_id = p_user_id;
+
+  delete from public.transactions
+  where user_id = p_user_id and plaid_transaction_id = any (p_removed);
+
+  update public.plaid_items
+  set sync_cursor = p_cursor, status = 'healthy',
+      last_synced_at = now(), updated_at = now()
+  where id = p_item_id and user_id = p_user_id;
+end;
+$$;
+
+-- Changes a category and remembers it for later syncs. False when the
+-- transaction does not exist or belongs to someone else.
 commit;
