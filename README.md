@@ -27,11 +27,12 @@ Requirements: Node.js 22.13 or newer and pnpm 11.
 ```bash
 pnpm install
 cp .env.example .env.local
-pnpm dev
 ```
 
-Open `http://localhost:3000`. No external credentials are required for the
-default local demo. Select RBC or Scotiabank in the connection dialog to persist
+Set up Supabase as described below, then run `pnpm dev`.
+
+Open `http://localhost:3000` and create an account. No bank credentials are
+required for the default demo. Select RBC or Scotiabank in the connection dialog to persist
 a simulated account.
 
 To use Plaid Link, add Sandbox credentials and a random token-encryption key to
