@@ -720,3 +720,33 @@ h1, h2, h3, p { margin: 0; }
 }
 .chat-composer button:disabled { opacity: 0.4; }
 .chat-disclaimer { padding: 10px 22px 18px; font-size: 12.5px; color: var(--ink-3); }
+
+/* ---------- settings ---------- */
+
+.settings-layout { display: flex; flex-direction: column; gap: 12px; max-width: 860px; }
+.settings-group { font: 700 14px/1.2 var(--f-body); color: var(--ink-3); margin: 18px 0 2px 8px; }
+.settings-group:first-child { margin-top: 0; }
+.settings-card { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 20px 22px; }
+.settings-card h3 { font-size: 17px; font-weight: 700; }
+.settings-card p { font-size: 14px; color: var(--ink-3); margin-top: 2px; }
+.settings-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; background: var(--plum-soft); color: var(--plum); }
+.settings-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.sandbox-note { display: flex; align-items: center; gap: 8px; margin: 14px 8px 0; font-size: 14px; color: var(--ink-3); }
+
+.toggle { position: relative; display: inline-flex; width: 56px; height: 34px; flex: none; }
+.toggle input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; z-index: 1; }
+.toggle span { position: absolute; inset: 0; border-radius: var(--r-pill); background: var(--line-2); transition: background var(--t-fast); }
+.toggle span::after {
+  content: ""; position: absolute; top: 4px; left: 4px; width: 26px; height: 26px; border-radius: 50%;
+  background: #fff; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2); transition: transform var(--t-base) var(--ease);
+}
+.toggle input:checked + span { background: var(--plum); }
+.toggle input:checked + span::after { transform: translateX(22px); }
+.toggle input:focus-visible + span { outline: 3px solid var(--ring); outline-offset: 2px; }
+
+.segmented { display: inline-flex; padding: 4px; gap: 2px; border-radius: var(--r-pill); background: var(--sunk); }
+.segmented button {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 14px; border: 0;
+  border-radius: var(--r-pill); background: none; color: var(--ink-2); font-weight: 700; font-size: 14px;
+}
+.segmented button.is-on { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-1); }
