@@ -146,3 +146,45 @@
     --scrim: rgba(6, 4, 9, 0.62);
   }
 }
+
+/* Category palette: pastel background + deep same-hue text (AA on its own bg). */
+[data-cat] { --cat-bg: #e9e6ef; --cat-fg: #45405a; }
+[data-cat="Housing"] { --cat-bg: #ffd9c7; --cat-fg: #7f2f0c; }
+[data-cat="Groceries"] { --cat-bg: #cdefd5; --cat-fg: #17552d; }
+[data-cat="Shopping"] { --cat-bg: #ded5ff; --cat-fg: #3f2c92; }
+[data-cat="Dining"] { --cat-bg: #ffe7a6; --cat-fg: #5f4000; }
+[data-cat="Transport"] { --cat-bg: #ffd3e4; --cat-fg: #831a44; }
+[data-cat="Utilities"] { --cat-bg: #cbe7ff; --cat-fg: #164a74; }
+[data-cat="Subscriptions"] { --cat-bg: #eee1d3; --cat-fg: #573b21; }
+[data-cat="Health"] { --cat-bg: #d3f2ec; --cat-fg: #11524a; }
+[data-cat="Travel"] { --cat-bg: #e6f5c9; --cat-fg: #384f0c; }
+[data-cat="Income"] { --cat-bg: #d5f5e3; --cat-fg: #125a35; }
+[data-cat="Transfer"] { --cat-bg: #e9e6ef; --cat-fg: #45405a; }
+
+:root[data-theme="dark"] [data-cat] { --cat-bg: #2e2a37; --cat-fg: #d6d0e2; }
+:root[data-theme="dark"] [data-cat="Housing"] { --cat-bg: #48291d; --cat-fg: #ffc9b0; }
+:root[data-theme="dark"] [data-cat="Groceries"] { --cat-bg: #1e3a27; --cat-fg: #a8e8b9; }
+:root[data-theme="dark"] [data-cat="Shopping"] { --cat-bg: #2e284f; --cat-fg: #d2c7ff; }
+:root[data-theme="dark"] [data-cat="Dining"] { --cat-bg: #3c3115; --cat-fg: #ffdf8a; }
+:root[data-theme="dark"] [data-cat="Transport"] { --cat-bg: #44202f; --cat-fg: #ffbcd5; }
+:root[data-theme="dark"] [data-cat="Utilities"] { --cat-bg: #1c3145; --cat-fg: #acd8ff; }
+:root[data-theme="dark"] [data-cat="Subscriptions"] { --cat-bg: #3a2e24; --cat-fg: #ebd6c1; }
+:root[data-theme="dark"] [data-cat="Health"] { --cat-bg: #1a3833; --cat-fg: #a2e7d8; }
+:root[data-theme="dark"] [data-cat="Travel"] { --cat-bg: #2b3419; --cat-fg: #d0ec9c; }
+:root[data-theme="dark"] [data-cat="Income"] { --cat-bg: #1b3a2a; --cat-fg: #a6ecc4; }
+:root[data-theme="dark"] [data-cat="Transfer"] { --cat-bg: #2e2a37; --cat-fg: #d6d0e2; }
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) [data-cat] { --cat-bg: #2e2a37; --cat-fg: #d6d0e2; }
+  :root:not([data-theme="light"]) [data-cat="Housing"] { --cat-bg: #48291d; --cat-fg: #ffc9b0; }
+  :root:not([data-theme="light"]) [data-cat="Groceries"] { --cat-bg: #1e3a27; --cat-fg: #a8e8b9; }
+  :root:not([data-theme="light"]) [data-cat="Shopping"] { --cat-bg: #2e284f; --cat-fg: #d2c7ff; }
+  :root:not([data-theme="light"]) [data-cat="Dining"] { --cat-bg: #3c3115; --cat-fg: #ffdf8a; }
+  :root:not([data-theme="light"]) [data-cat="Transport"] { --cat-bg: #44202f; --cat-fg: #ffbcd5; }
+  :root:not([data-theme="light"]) [data-cat="Utilities"] { --cat-bg: #1c3145; --cat-fg: #acd8ff; }
+  :root:not([data-theme="light"]) [data-cat="Subscriptions"] { --cat-bg: #3a2e24; --cat-fg: #ebd6c1; }
+  :root:not([data-theme="light"]) [data-cat="Health"] { --cat-bg: #1a3833; --cat-fg: #a2e7d8; }
+  :root:not([data-theme="light"]) [data-cat="Travel"] { --cat-bg: #2b3419; --cat-fg: #d0ec9c; }
+  :root:not([data-theme="light"]) [data-cat="Income"] { --cat-bg: #1b3a2a; --cat-fg: #a6ecc4; }
+  :root:not([data-theme="light"]) [data-cat="Transfer"] { --cat-bg: #2e2a37; --cat-fg: #d6d0e2; }
+}
