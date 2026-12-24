@@ -1,11 +1,13 @@
 import { env } from "cloudflare:workers";
-import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { ensureSchema } from "@/db/ensure-schema";
-import { getDb } from "@/db";
-import { accounts, plaidItems } from "@/db/schema";
+import { getDb, run } from "@/db";
 import { requireApiUser } from "@/lib/auth";
-import { getPlaidClient } from "@/lib/plaid";
+import { plaidEnvironment, tokenEnvironment } from "@/lib/bank-mode";
+import {
+  getPlaidClient,
+  plaidErrorCode,
+  plaidErrorMessage,
+} from "@/lib/plaid";
 import { decryptToken } from "@/lib/token-crypto";
 
 const bodySchema = z.object({
@@ -16,33 +18,29 @@ export async function POST(request: Request) {
   try {
     const user = await requireApiUser();
     const body = bodySchema.parse(await request.json());
-    await ensureSchema();
     const db = getDb();
-    const account = await db
-      .select({ itemRecordId: accounts.plaidItemId })
-      .from(accounts)
-      .where(
-        and(eq(accounts.id, body.accountId), eq(accounts.userId, user.id)),
-      )
-      .limit(1);
-    if (!account[0]) {
+    const [account] = await run(
+      db
+        .from("accounts")
+        .select("plaid_item_id")
+        .eq("id", body.accountId)
+        .eq("user_id", user.id),
+    );
+    if (!account) {
       return Response.json({ error: "Account not found" }, { status: 404 });
     }
-    const item = await db
-      .select()
-      .from(plaidItems)
-      .where(
-        and(
-          eq(plaidItems.id, account[0].itemRecordId),
-          eq(plaidItems.userId, user.id),
-        ),
-      )
-      .limit(1);
-    if (!item[0]) {
+    const [item] = await run(
+      db
+        .from("plaid_items")
+        .select()
+        .eq("id", account.plaid_item_id)
+        .eq("user_id", user.id),
+    );
+    if (!item) {
       return Response.json({ error: "Connection not found" }, { status: 404 });
     }
 
-    if (item[0].accessTokenEncrypted) {
+    if (item.access_token_encrypted) {
       if (!env.TOKEN_ENCRYPTION_KEY) {
         return Response.json(
           { error: "Token encryption key is unavailable" },
@@ -50,20 +48,29 @@ export async function POST(request: Request) {
         );
       }
       const accessToken = await decryptToken(
-        item[0].accessTokenEncrypted,
+        item.access_token_encrypted,
         env.TOKEN_ENCRYPTION_KEY,
       );
-      await getPlaidClient().itemRemove({ access_token: accessToken });
+      const issuedBy = tokenEnvironment(accessToken);
+      if (issuedBy === plaidEnvironment()) {
+        try {
+          await getPlaidClient().itemRemove({ access_token: accessToken });
+        } catch (error) {
+          // Already gone at Plaid: only our copy is left to remove.
+          if (plaidErrorCode(error) !== "ITEM_NOT_FOUND") throw error;
+        }
+      } else if (issuedBy === "production") {
+        // Deleting our only copy of the token would leave the bank connected.
+        return Response.json(
+          { error: "Set PLAID_ENV to production to disconnect a real bank" },
+          { status: 409 },
+        );
+      }
     }
 
-    await db
-      .delete(plaidItems)
-      .where(
-        and(
-          eq(plaidItems.id, item[0].id),
-          eq(plaidItems.userId, user.id),
-        ),
-      );
+    await run(
+      db.from("plaid_items").delete().eq("id", item.id).eq("user_id", user.id),
+    );
     return Response.json({ disconnected: true });
   } catch (error) {
     if (error instanceof Response) return error;
@@ -71,7 +78,7 @@ export async function POST(request: Request) {
       return Response.json({ error: "Invalid account" }, { status: 400 });
     }
     return Response.json(
-      { error: error instanceof Error ? error.message : "Unable to disconnect" },
+      { error: plaidErrorMessage(error, "Unable to disconnect") },
       { status: 500 },
     );
   }
