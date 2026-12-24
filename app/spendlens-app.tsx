@@ -1,42 +1,60 @@
 "use client";
 
 import {
-  ArrowDownLeft,
   ArrowLeft,
+  ArrowLeftRight,
   ArrowUpRight,
-  Bot,
+  CarFront,
+  ChartColumn,
   Check,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
-  CircleDollarSign,
-  HelpCircle,
+  Download,
+  HeartPulse,
+  House,
   Landmark,
-  LayoutDashboard,
-  Link2,
-  ListFilter,
   LogOut,
-  Menu,
   MessageCircleMore,
-  MoreHorizontal,
+  Monitor,
+  Moon,
+  Plane,
   Plus,
+  Receipt,
+  ReceiptText,
   RefreshCw,
+  Repeat,
   Search,
   Send,
   Settings,
   ShieldCheck,
+  ShoppingBag,
+  ShoppingBasket,
   Sparkles,
-  WalletCards,
+  Sun,
+  Unlink,
+  UtensilsCrossed,
+  Wallet,
   X,
+  Zap,
+  type LucideIcon,
 } from "lucide-react";
 import {
+  createContext,
   FormEvent,
   useCallback,
+  useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { flushSync } from "react-dom";
-import { PlaidLinkButton } from "@/app/plaid-link-button";
+import { findMerchantBrand } from "@/app/merchant-logos";
+import {
+  PlaidLinkButton,
+  PlaidReconnectButton,
+} from "@/app/plaid-link-button";
 import {
   categoryColors,
   demoAccounts,
@@ -53,36 +71,378 @@ import {
   totalNetWorth,
   transactionsForMonth,
 } from "@/lib/finance";
-import type { Account, Transaction } from "@/lib/types";
+import { ASK_ENABLED } from "@/lib/features";
+import type { Account, AccountType, Transaction } from "@/lib/types";
 
 type View = "overview" | "transactions" | "accounts" | "ask" | "settings";
+type Theme = "light" | "dark" | "system";
 
-const navItems: Array<{
+type NavItem = {
   id: View;
   label: string;
-  icon: typeof LayoutDashboard;
-}> = [
-  { id: "overview", label: "Overview", icon: LayoutDashboard },
-  { id: "transactions", label: "Transactions", icon: WalletCards },
-  { id: "accounts", label: "Accounts", icon: Landmark },
-  { id: "ask", label: "Ask SpendLens", icon: Sparkles },
+  short: string;
+  icon: typeof ChartColumn;
+};
+
+const navItems: NavItem[] = [
+  { id: "overview", label: "Overview", short: "Overview", icon: ChartColumn },
+  {
+    id: "transactions",
+    label: "Transactions",
+    short: "Spending",
+    icon: ReceiptText,
+  },
+  { id: "accounts", label: "Accounts", short: "Accounts", icon: Landmark },
+  ...(ASK_ENABLED
+    ? [
+        {
+          id: "ask",
+          label: "Ask SpendLens",
+          short: "Ask",
+          icon: Sparkles,
+        } satisfies NavItem,
+      ]
+    : []),
 ];
 
-const monthOptions = ["2026-07", "2026-06"];
 const categoryOptions = Object.keys(categoryColors).filter(
   (category) => category !== "Income" && category !== "Transfer",
 );
+const THEME_KEY = "spendlens-theme";
 
-export function SpendLensApp({
-  initialDisplayName = "Nikhil",
+const accountTypeLabels: Record<AccountType, string> = {
+  chequing: "Chequing",
+  savings: "Savings",
+  credit: "Credit card",
+  loan: "Loan",
+};
+
+/** False while SpendLens runs on simulated Sandbox data. */
+const RealBanksContext = createContext(false);
+
+type FinancialData = {
+  user: { displayName: string; aiEnabled: boolean };
+  accounts: Account[];
+  transactions: Transaction[];
+};
+
+type SyncReport = {
+  synced: number;
+  historyPending: boolean;
+  failed: Array<{ institution: string; needsReconnect: boolean }>;
+};
+
+async function fetchFinancialData() {
+  const response = await fetch("/api/finance");
+  if (response.status === 401) window.location.replace("/sign-in");
+  if (!response.ok) throw new Error("Unable to load saved financial data");
+  return (await response.json()) as FinancialData;
+}
+
+async function requestSync(onlyStale: boolean) {
+  const response = await fetch("/api/plaid/sync", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ onlyStale }),
+  });
+  const payload = (await response.json()) as SyncReport & { error?: string };
+  if (!response.ok) throw new Error(payload.error ?? "Unable to sync accounts");
+  return payload;
+}
+
+/** Explains which banks could not be updated, or null when all were. */
+function syncProblem({ failed }: SyncReport) {
+  const signIn = failed.filter((item) => item.needsReconnect);
+  if (signIn.length > 0) {
+    return `${signIn[0].institution} needs you to sign in again`;
+  }
+  if (failed.length > 0) return `Couldn't update ${failed[0].institution}`;
+  return null;
+}
+
+/** Newest month with activity, or undefined when there is none. */
+function latestMonth(transactions: Transaction[]) {
+  return transactions
+    .map(({ date }) => date.slice(0, 7))
+    .sort()
+    .at(-1);
+}
+
+/* ---------- small display helpers (presentation only) ---------- */
+
+function previousMonth(month: string) {
+  const date = new Date(`${month}-01T12:00:00Z`);
+  date.setUTCMonth(date.getUTCMonth() - 1);
+  return date.toISOString().slice(0, 7);
+}
+
+function monthName(month: string) {
+  return new Intl.DateTimeFormat("en-CA", {
+    month: "long",
+    timeZone: "UTC",
+  }).format(new Date(`${month}-01T12:00:00Z`));
+}
+
+function shortDate(date: string) {
+  return new Intl.DateTimeFormat("en-CA", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${date}T12:00:00Z`));
+}
+
+function dayHeading(date: string) {
+  return new Intl.DateTimeFormat("en-CA", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${date}T12:00:00Z`));
+}
+
+/** Category key used for the pastel palette in globals.css. */
+function categoryKey(category: string) {
+  if (category === "Income" || category === "Transfer") return category;
+  return normalizeSpendingCategory(category) ?? "Misc";
+}
+
+const categoryIcons: Record<string, LucideIcon> = {
+  Housing: House,
+  Groceries: ShoppingBasket,
+  Shopping: ShoppingBag,
+  Dining: UtensilsCrossed,
+  Transport: CarFront,
+  Utilities: Zap,
+  Subscriptions: Repeat,
+  Health: HeartPulse,
+  Travel: Plane,
+  Income: Wallet,
+  Transfer: ArrowLeftRight,
+  Misc: Receipt,
+};
+
+function CategoryIcon({ category, size }: { category: string; size: number }) {
+  const Icon = categoryIcons[categoryKey(category)] ?? Receipt;
+  return <Icon size={size} strokeWidth={2.1} />;
+}
+
+// A real brand logo when we have one for the merchant, otherwise the category's icon.
+function MerchantLogo({
+  transaction,
+  large = false,
 }: {
-  initialDisplayName?: string;
+  transaction: Transaction;
+  large?: boolean;
 }) {
+  const brand = findMerchantBrand(transaction.merchant);
+  const size = large ? "merchant-logo merchant-logo-lg" : "merchant-logo";
+
+  if (brand) {
+    return (
+      <span
+        className={`${size} is-brand`}
+        style={{ backgroundColor: brand.color }}
+        aria-hidden="true"
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element -- tiny static SVG */}
+        <img src={`/merchant-logos/${brand.slug}.svg`} alt="" draggable={false} />
+      </span>
+    );
+  }
+
+  const key = categoryKey(transaction.category);
+  return (
+    <span className={`${size} is-category`} data-cat={key} aria-hidden="true">
+      <CategoryIcon category={key} size={large ? 28 : 20} />
+    </span>
+  );
+}
+
+function splitCurrency(amount: number) {
+  const formatted = formatCurrency(amount);
+  const dot = formatted.lastIndexOf(".");
+  return dot === -1
+    ? { whole: formatted, cents: "" }
+    : { whole: formatted.slice(0, dot), cents: formatted.slice(dot) };
+}
+
+function Money({ amount, className }: { amount: number; className?: string }) {
+  const { whole, cents } = splitCurrency(amount);
+  return (
+    <span className={`money ${className ?? ""}`}>
+      {whole}
+      <span className="money-cents">{cents}</span>
+    </span>
+  );
+}
+
+function pendingSpending(transactions: Transaction[], month: string) {
+  return Math.abs(
+    transactionsForMonth(transactions, month)
+      .filter(
+        (transaction) =>
+          transaction.status === "pending" &&
+          transaction.amount < 0 &&
+          !transaction.excluded,
+      )
+      .reduce((total, transaction) => total + transaction.amount, 0),
+  );
+}
+
+/** A one-line insight computed from the month's own data. */
+function buildInsight(
+  transactions: Transaction[],
+  month: string,
+  summary: ReturnType<typeof calculateMonthlySummary>,
+) {
+  const current = categoryBreakdown(transactions, month);
+  const previous = categoryBreakdown(transactions, previousMonth(month));
+  const previousName = monthName(previousMonth(month));
+  const overall =
+    summary.previousSpending > 0
+      ? ` Overall you spent ${Math.abs(summary.changePercent).toFixed(1)}% ${
+          summary.changePercent <= 0 ? "less" : "more"
+        } than in ${previousName}.`
+      : "";
+
+  let biggest:
+    | { category: string; now: number; before: number; diff: number }
+    | undefined;
+  for (const category of current) {
+    const before = previous.find(
+      (item) => item.category === category.category,
+    );
+    if (!before) continue;
+    const diff = category.amount - before.amount;
+    if (Math.abs(diff) < 1) continue;
+    if (!biggest || Math.abs(diff) > Math.abs(biggest.diff)) {
+      biggest = {
+        category: category.category,
+        now: category.amount,
+        before: before.amount,
+        diff,
+      };
+    }
+  }
+
+  if (biggest) {
+    const ratio = biggest.now / biggest.before;
+    const change = Math.abs((ratio - 1) * 100).toFixed(0);
+    const phrase =
+      ratio >= 1.8 && ratio <= 2.3
+        ? "roughly doubled"
+        : ratio > 2.3
+          ? `is ${ratio.toFixed(1)}× higher`
+          : ratio > 1
+            ? `is up ${change}%`
+            : `is down ${change}%`;
+    return {
+      headline: `${biggest.category} ${phrase} compared with ${previousName}.`,
+      body: `${formatCurrency(biggest.now)} this month, compared with ${formatCurrency(biggest.before)} in ${previousName}.${overall}`,
+    };
+  }
+
+  const top = current[0];
+  if (top && summary.spending > 0) {
+    return {
+      headline: `${top.category} was your biggest category.`,
+      body: `${formatCurrency(top.amount)}, which is ${((top.amount / summary.spending) * 100).toFixed(0)}% of what you spent in ${monthName(month)}.${overall}`,
+    };
+  }
+
+  return {
+    headline: "Nothing to compare yet.",
+    body: "Once a few transactions settle, SpendLens will point out what changed.",
+  };
+}
+
+function downloadCsv(
+  transactions: Transaction[],
+  accounts: Account[],
+  month: string,
+) {
+  const escape = (value: string) => `"${value.replace(/"/g, '""')}"`;
+  const header = [
+    "Date",
+    "Merchant",
+    "Statement",
+    "Category",
+    "Account",
+    "Amount",
+    "Status",
+  ];
+  const rows = transactions.map((transaction) => {
+    const account = accounts.find((item) => item.id === transaction.accountId);
+    return [
+      transaction.date,
+      escape(transaction.merchant),
+      escape(transaction.description),
+      escape(transaction.category),
+      escape(account ? `${account.name} ${account.mask}` : ""),
+      transaction.amount.toFixed(2),
+      transaction.status,
+    ].join(",");
+  });
+  const blob = new Blob([[header.join(","), ...rows].join("\n")], {
+    type: "text/csv;charset=utf-8",
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `spendlens-${month}.csv`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+function readStoredTheme(): Theme {
+  if (typeof window === "undefined") return "system";
+  try {
+    const stored = window.localStorage.getItem(THEME_KEY);
+    return stored === "light" || stored === "dark" ? stored : "system";
+  } catch {
+    return "system";
+  }
+}
+
+/* ---------- app ---------- */
+
+type SpendLensAppProps = {
+  initialDisplayName?: string;
+  realBanks: boolean;
+  currentMonth: string;
+  email: string;
+};
+
+export function SpendLensApp(props: SpendLensAppProps) {
+  return (
+    <RealBanksContext value={props.realBanks}>
+      <SpendLensShell {...props} />
+    </RealBanksContext>
+  );
+}
+
+function SpendLensShell({
+  initialDisplayName = "Nikhil",
+  realBanks,
+  currentMonth,
+  email,
+}: SpendLensAppProps) {
   const [view, setView] = useState<View>("overview");
-  const [month, setMonth] = useState("2026-07");
-  const [accounts, setAccounts] = useState<Account[]>(demoAccounts);
-  const [transactions, setTransactions] =
-    useState<Transaction[]>(demoTransactions);
+  // Demo data is only ever a stand-in for other demo data, never for real money.
+  const [accounts, setAccounts] = useState<Account[]>(
+    realBanks ? [] : demoAccounts,
+  );
+  const [transactions, setTransactions] = useState<Transaction[]>(
+    realBanks ? [] : demoTransactions,
+  );
+  const [month, setMonth] = useState(
+    () => (!realBanks && latestMonth(demoTransactions)) || currentMonth,
+  );
+  /** Once someone picks a month, new data must not move them off it. */
+  const monthPicked = useRef(false);
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "failed">(
+    realBanks ? "loading" : "ready",
+  );
   const [searchTerm, setSearchTerm] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("All categories");
   const [accountFilter, setAccountFilter] = useState("All accounts");
@@ -92,67 +452,151 @@ export function SpendLensApp({
   const [selectedTransaction, setSelectedTransaction] =
     useState<Transaction | null>(null);
   const [showConnect, setShowConnect] = useState(false);
-  const [showMobileNav, setShowMobileNav] = useState(false);
+  const [pendingDisconnect, setPendingDisconnect] = useState<Account | null>(
+    null,
+  );
+  const [syncing, setSyncing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [theme, setTheme] = useState<Theme>(readStoredTheme);
   const [displayName, setDisplayName] = useState(
     initialDisplayName.split(" ")[0] || "Nikhil",
   );
-
-  const refreshFinancialData = useCallback(async () => {
-    const response = await fetch("/api/finance");
-    if (!response.ok) throw new Error("Unable to load saved financial data");
-    const payload = (await response.json()) as {
-      user: { displayName: string };
-      accounts: Account[];
-      transactions: Transaction[];
-    };
-    setDisplayName(payload.user.displayName.split(" ")[0] || "Nikhil");
-    setAccounts(payload.accounts);
-    setTransactions(payload.transactions);
-  }, []);
+  const [fullName, setFullName] = useState(initialDisplayName);
+  /** Null until the saved setting has loaded. */
+  const [aiEnabled, setAiEnabled] = useState<boolean | null>(null);
+  const [savingAi, setSavingAi] = useState(false);
 
   useEffect(() => {
-    void fetch("/api/finance")
-      .then(async (response) => {
-        if (!response.ok) {
-          throw new Error("Unable to load saved financial data");
-        }
-        return response.json() as Promise<{
-          user: { displayName: string };
-          accounts: Account[];
-          transactions: Transaction[];
-        }>;
-      })
-      .then((payload) => {
-        setDisplayName(payload.user.displayName.split(" ")[0] || "Nikhil");
-        setAccounts(payload.accounts);
-        setTransactions(payload.transactions);
-      })
-      .catch(() => {
-        // The built-in Sandbox dataset keeps the preview useful offline.
-      });
+    const root = document.documentElement;
+    if (theme === "system") delete root.dataset.theme;
+    else root.dataset.theme = theme;
+    try {
+      if (theme === "system") window.localStorage.removeItem(THEME_KEY);
+      else window.localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      // Storage can be unavailable in private windows; the theme still applies.
+    }
+  }, [theme]);
+
+  const showToast = useCallback((message: string) => {
+    setToast(message);
+    window.setTimeout(() => setToast(null), 2600);
   }, []);
 
+  const applyFinancialData = useCallback((payload: FinancialData) => {
+    setDisplayName(payload.user.displayName.split(" ")[0] || "Nikhil");
+    setFullName(payload.user.displayName);
+    setAccounts(payload.accounts);
+    setTransactions(payload.transactions);
+    const latest = latestMonth(payload.transactions);
+    if (latest && !monthPicked.current) setMonth(latest);
+  }, []);
+
+  const refreshFinancialData = useCallback(async () => {
+    applyFinancialData(await fetchFinancialData());
+  }, [applyFinancialData]);
+
+  /** A new bank's older transactions arrive over the following minutes. */
+  const followHistory = useCallback(async () => {
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      await new Promise((resolve) => window.setTimeout(resolve, 10_000));
+      try {
+        const report = await requestSync(false);
+        await refreshFinancialData();
+        if (!report.historyPending) return;
+      } catch {
+        // Try again on the next round; "Sync all" is always there too.
+      }
+    }
+  }, [refreshFinancialData]);
+
+  const loadFinancialData = useCallback(
+    () =>
+      fetchFinancialData()
+        .then((payload) => {
+          applyFinancialData(payload);
+          setAiEnabled(payload.user.aiEnabled);
+          setLoadState("ready");
+          // Bring connected banks up to date in the background.
+          return requestSync(true)
+            .then(async (report) => {
+              if (report.synced > 0 || report.failed.length > 0) {
+                await refreshFinancialData();
+              }
+              const problem = syncProblem(report);
+              if (problem) showToast(problem);
+              if (report.historyPending) void followHistory();
+            })
+            .catch(() => {
+              // What was last saved is still shown, with its sync time.
+            });
+        })
+        .catch(() => {
+          // The built-in Sandbox dataset keeps the demo useful offline, but
+          // real accounts must say that they could not be loaded.
+          setLoadState((current) => (realBanks ? "failed" : current));
+        }),
+    [
+      applyFinancialData,
+      followHistory,
+      realBanks,
+      refreshFinancialData,
+      showToast,
+    ],
+  );
+
+  useEffect(() => {
+    void loadFinancialData();
+  }, [loadFinancialData]);
+
+  async function signOut() {
+    try {
+      const response = await fetch("/api/auth/sign-out", { method: "POST" });
+      if (!response.ok) throw new Error();
+      window.location.replace("/sign-in");
+    } catch {
+      showToast("Couldn't sign you out. Try again.");
+    }
+  }
+
+  async function saveAiEnabled(next: boolean) {
+    if (savingAi) return;
+    setSavingAi(true);
+    setAiEnabled(next);
+    try {
+      const response = await fetch("/api/settings", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ aiEnabled: next }),
+      });
+      if (!response.ok) throw new Error("Unable to save settings");
+      showToast(next ? "AI insights enabled" : "AI insights disabled");
+    } catch {
+      setAiEnabled(!next);
+      showToast(
+        `Couldn't save that. AI insights are still ${next ? "off" : "on"}.`,
+      );
+    } finally {
+      setSavingAi(false);
+    }
+  }
+
   async function syncAccounts() {
+    if (syncing) return;
+    setSyncing(true);
     showToast("Syncing connected accounts…");
     try {
-      const response = await fetch("/api/plaid/sync", { method: "POST" });
-      if (!response.ok) {
-        const payload = (await response.json()) as { error?: string };
-        throw new Error(payload.error ?? "Unable to sync accounts");
-      }
+      const report = await requestSync(false);
       await refreshFinancialData();
-      showToast("All accounts are up to date");
+      showToast(syncProblem(report) ?? "All accounts are up to date");
     } catch (error) {
       showToast(error instanceof Error ? error.message : "Sync failed");
+    } finally {
+      setSyncing(false);
     }
   }
 
   async function disconnectAccount(account: Account) {
-    const confirmed = window.confirm(
-      `Disconnect ${account.institution}? All locally imported accounts and transactions for this connection will be removed.`,
-    );
-    if (!confirmed) return;
     try {
       const response = await fetch("/api/plaid/disconnect", {
         method: "POST",
@@ -167,6 +611,8 @@ export function SpendLensApp({
       showToast(`${account.institution} disconnected`);
     } catch (error) {
       showToast(error instanceof Error ? error.message : "Disconnect failed");
+    } finally {
+      setPendingDisconnect(null);
     }
   }
 
@@ -176,6 +622,14 @@ export function SpendLensApp({
   );
   const categories = useMemo(
     () => categoryBreakdown(transactions, month),
+    [transactions, month],
+  );
+  /** Months with activity, newest first. The month on screen is always included. */
+  const monthOptions = useMemo(
+    () =>
+      [...new Set([month, ...transactions.map(({ date }) => date.slice(0, 7))])]
+        .sort()
+        .reverse(),
     [transactions, month],
   );
   const visibleTransactions = transactionsForMonth(transactions, month).filter(
@@ -199,7 +653,7 @@ export function SpendLensApp({
 
   function navigate(nextView: View) {
     setView(nextView);
-    setShowMobileNav(false);
+    window.scrollTo({ top: 0 });
   }
 
   function showCategoryTransactions(category: string) {
@@ -219,11 +673,6 @@ export function SpendLensApp({
     updateCategory();
   }
 
-  const showToast = useCallback((message: string) => {
-    setToast(message);
-    window.setTimeout(() => setToast(null), 2600);
-  }, []);
-
   function updateCategory(transactionId: string, category: string) {
     setTransactions((current) =>
       current.map((transaction) =>
@@ -235,7 +684,7 @@ export function SpendLensApp({
     setSelectedTransaction((current) =>
       current?.id === transactionId ? { ...current, category } : current,
     );
-    showToast("Category updated");
+    showToast(`Category updated to ${category}`);
     void fetch("/api/transactions/category", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -281,27 +730,50 @@ export function SpendLensApp({
 
   return (
     <div className="app-frame">
-      <Sidebar
+      <a className="skip-link" href="#main-content">
+        Skip to content
+      </a>
+      <TopNav
         activeView={view}
         onNavigate={navigate}
-        mobileOpen={showMobileNav}
-        onClose={() => setShowMobileNav(false)}
+        month={month}
+        monthOptions={monthOptions}
+        onMonthChange={(next) => {
+          monthPicked.current = true;
+          setMonth(next);
+        }}
+        onConnect={() => setShowConnect(true)}
+        email={email}
+        onSignOut={() => void signOut()}
         displayName={displayName}
+        fullName={fullName}
       />
 
-      <main className="main-shell">
-        <Topbar
-          month={month}
-          onMonthChange={setMonth}
-          searchTerm={searchTerm}
-          onSearchChange={setSearchTerm}
-          showSearch={view === "transactions"}
-          onConnect={() => setShowConnect(true)}
-          onMenu={() => setShowMobileNav(true)}
-        />
-
+      <main className="main-shell" id="main-content">
         <div className="page-content">
-          {view === "overview" && (
+          {loadState !== "ready" && view !== "settings" && (
+            <section className="empty-hero card" aria-live="polite">
+              {loadState === "loading" ? (
+                <p>Loading your accounts…</p>
+              ) : (
+                <>
+                  <h1>Your accounts didn&apos;t load</h1>
+                  <p>Nothing has been lost. Check your connection and try again.</p>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-lg"
+                    onClick={() => {
+                      setLoadState("loading");
+                      void loadFinancialData();
+                    }}
+                  >
+                    <RefreshCw size={18} /> Try again
+                  </button>
+                </>
+              )}
+            </section>
+          )}
+          {loadState === "ready" && view === "overview" && (
             <Overview
               month={month}
               summary={summary}
@@ -310,58 +782,95 @@ export function SpendLensApp({
               transactions={transactions}
               selectedCategory={selectedOverviewCategory}
               onAsk={() => navigate("ask")}
+              onConnect={() => setShowConnect(true)}
               onCategorySelect={showCategoryTransactions}
               onSelectTransaction={setSelectedTransaction}
               displayName={displayName}
             />
           )}
-          {view === "transactions" && (
+          {loadState === "ready" && view === "transactions" && (
             <TransactionsView
               month={month}
               transactions={visibleTransactions}
               accounts={accounts}
+              searchTerm={searchTerm}
+              onSearchChange={setSearchTerm}
               categoryFilter={categoryFilter}
               accountFilter={accountFilter}
               onCategoryFilter={setCategoryFilter}
               onAccountFilter={setAccountFilter}
               onSelectTransaction={setSelectedTransaction}
+              onExport={() => {
+                downloadCsv(visibleTransactions, accounts, month);
+                showToast(
+                  `Exported ${visibleTransactions.length} transactions`,
+                );
+              }}
             />
           )}
-          {view === "accounts" && (
+          {loadState === "ready" && view === "accounts" && (
             <AccountsView
               accounts={accounts}
+              syncing={syncing}
               onConnect={() => setShowConnect(true)}
               onSync={() => void syncAccounts()}
-              onDisconnect={(account) => void disconnectAccount(account)}
+              onDisconnect={setPendingDisconnect}
+              onReconnected={() => void syncAccounts()}
+              onError={showToast}
             />
           )}
-          {view === "ask" && (
+          {ASK_ENABLED && loadState === "ready" && view === "ask" && (
             <AskView
               month={month}
               transactions={transactions}
+              aiEnabled={aiEnabled}
               onToast={showToast}
             />
           )}
           {view === "settings" && (
             <SettingsView
               accountCount={accounts.length}
+              institutionCount={
+                new Set(accounts.map((account) => account.institution)).size
+              }
+              theme={theme}
+              onThemeChange={setTheme}
+              aiEnabled={aiEnabled}
+              onAiEnabledChange={(next) => void saveAiEnabled(next)}
+              onManage={() => navigate("accounts")}
               onConnect={() => setShowConnect(true)}
               onToast={showToast}
+              email={email}
+              onSignOut={() => void signOut()}
             />
           )}
         </div>
       </main>
 
+      <TabBar activeView={view} onNavigate={navigate} />
+
       {showConnect && (
         <ConnectModal
           onClose={() => setShowConnect(false)}
           onConnect={(institution) => void connectDemoInstitution(institution)}
-          onPlaidConnected={() => {
+          onPlaidConnected={(historyPending) => {
             void refreshFinancialData();
             setShowConnect(false);
-            showToast("Institution connected through Plaid Sandbox");
+            showToast(
+              historyPending
+                ? "Connected. Older transactions will appear over the next few minutes."
+                : "Bank connected",
+            );
+            if (historyPending) void followHistory();
           }}
           onError={showToast}
+        />
+      )}
+      {pendingDisconnect && (
+        <DisconnectDialog
+          account={pendingDisconnect}
+          onCancel={() => setPendingDisconnect(null)}
+          onConfirm={() => disconnectAccount(pendingDisconnect)}
         />
       )}
       {selectedTransaction && (
@@ -386,155 +895,335 @@ export function SpendLensApp({
   );
 }
 
-function Sidebar({
+/* ---------- navigation ---------- */
+
+function MonthPicker({
+  month,
+  options,
+  onChange,
+}: {
+  month: string;
+  /** Selectable months as YYYY-MM, newest first. */
+  options: string[];
+  onChange: (value: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [year, setYear] = useState(month.slice(0, 4));
+  const pickerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const selectedRef = useRef<HTMLButtonElement>(null);
+
+  const index = options.indexOf(month);
+  const older = options[index + 1];
+  const newer = index > 0 ? options[index - 1] : undefined;
+  const years = [...new Set(options.map((option) => option.slice(0, 4)))];
+  const yearIndex = years.indexOf(year);
+  const olderYear = years[yearIndex + 1];
+  const newerYear = yearIndex > 0 ? years[yearIndex - 1] : undefined;
+
+  useEffect(() => {
+    if (!open) return;
+    selectedRef.current?.focus();
+    function onPointer(event: PointerEvent) {
+      if (!pickerRef.current?.contains(event.target as Node)) setOpen(false);
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      triggerRef.current?.focus();
+    }
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  function step(value: string | undefined) {
+    if (!value) return;
+    setOpen(false);
+    onChange(value);
+  }
+
+  return (
+    <div
+      className="month-picker"
+      ref={pickerRef}
+      onBlur={(event) => {
+        // Tabbing out closes it; a null target is a click, handled above.
+        if (
+          event.relatedTarget &&
+          !event.currentTarget.contains(event.relatedTarget)
+        ) {
+          setOpen(false);
+        }
+      }}
+    >
+      <div className="month-stepper" role="group" aria-label="Reporting month">
+        <button
+          type="button"
+          aria-label={older ? `Show ${monthLabel(older)}` : "No earlier month"}
+          disabled={!older}
+          onClick={() => step(older)}
+        >
+          <ChevronLeft size={17} />
+        </button>
+        <button
+          type="button"
+          className="month-trigger"
+          ref={triggerRef}
+          title="Choose a month"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={() => {
+            setYear(month.slice(0, 4));
+            setOpen(!open);
+          }}
+        >
+          <span aria-live="polite">
+            <span className="month-long">{monthName(month)}</span>
+            <span className="month-short">{monthName(month).slice(0, 3)}</span>
+          </span>
+        </button>
+        <button
+          type="button"
+          aria-label={newer ? `Show ${monthLabel(newer)}` : "No later month"}
+          disabled={!newer}
+          onClick={() => step(newer)}
+        >
+          <ChevronRight size={17} />
+        </button>
+      </div>
+      {open && (
+        <div className="month-popover" role="dialog" aria-label="Choose a month">
+          <div className="month-popover-head">
+            <button
+              type="button"
+              aria-label={olderYear ? `Show ${olderYear}` : "No earlier year"}
+              disabled={!olderYear}
+              onClick={() => olderYear && setYear(olderYear)}
+            >
+              <ChevronLeft size={17} />
+            </button>
+            <strong aria-live="polite">{year}</strong>
+            <button
+              type="button"
+              aria-label={newerYear ? `Show ${newerYear}` : "No later year"}
+              disabled={!newerYear}
+              onClick={() => newerYear && setYear(newerYear)}
+            >
+              <ChevronRight size={17} />
+            </button>
+          </div>
+          <div className="month-grid">
+            {Array.from({ length: 12 }, (_, position) => {
+              const value = `${year}-${String(position + 1).padStart(2, "0")}`;
+              const available = options.includes(value);
+              return (
+                <button
+                  type="button"
+                  key={value}
+                  ref={value === month ? selectedRef : undefined}
+                  aria-label={
+                    available
+                      ? monthLabel(value)
+                      : `${monthLabel(value)}, no activity`
+                  }
+                  aria-pressed={value === month}
+                  disabled={!available}
+                  onClick={() => {
+                    step(value);
+                    triggerRef.current?.focus();
+                  }}
+                >
+                  {monthName(value).slice(0, 3)}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TopNav({
   activeView,
   onNavigate,
-  mobileOpen,
-  onClose,
+  month,
+  monthOptions,
+  onMonthChange,
+  onConnect,
+  email,
+  onSignOut,
   displayName,
+  fullName,
 }: {
   activeView: View;
   onNavigate: (view: View) => void;
-  mobileOpen: boolean;
-  onClose: () => void;
+  month: string;
+  monthOptions: string[];
+  onMonthChange: (value: string) => void;
+  onConnect: () => void;
+  email: string;
+  onSignOut: () => void;
   displayName: string;
+  fullName: string;
 }) {
-  return (
-    <>
-      {mobileOpen && (
-        <button
-          className="sidebar-scrim"
-          aria-label="Close navigation"
-          onClick={onClose}
-        />
-      )}
-      <aside className={`sidebar ${mobileOpen ? "sidebar-open" : ""}`}>
-        <div className="brand">
-          <span className="brand-mark">
-            <span className="brand-lens" />
-          </span>
-          <span>SpendLens</span>
-          <button
-            className="sidebar-close"
-            aria-label="Close navigation"
-            onClick={onClose}
-          >
-            <X size={19} />
-          </button>
-        </div>
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const nameParts = (fullName || displayName).trim().split(/\s+/);
+  const initials = (
+    nameParts.length > 1
+      ? `${nameParts[0][0]}${nameParts[nameParts.length - 1][0]}`
+      : nameParts[0].slice(0, 1)
+  ).toUpperCase();
 
-        <nav className="primary-nav" aria-label="Primary navigation">
-          <p className="nav-section-label">Workspace</p>
+  useEffect(() => {
+    if (!menuOpen) return;
+    function onPointer(event: PointerEvent) {
+      if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false);
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setMenuOpen(false);
+    }
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen]);
+
+  const realBanks = useContext(RealBanksContext);
+
+  return (
+    <header className="topnav">
+      <div className="topnav-inner">
+        <button
+          type="button"
+          className="brand"
+          onClick={() => onNavigate("overview")}
+          aria-label="SpendLens home"
+        >
+          <span className="brand-word">
+            spendlens<span>.</span>
+          </span>
+        </button>
+
+        <nav className="pill-nav" aria-label="Primary navigation">
           {navItems.map((item) => (
             <button
+              type="button"
               key={item.id}
-              className={`nav-item ${activeView === item.id ? "nav-item-active" : ""}`}
+              className={`pill-nav-item ${activeView === item.id ? "is-active" : ""}`}
+              aria-current={activeView === item.id ? "page" : undefined}
               onClick={() => onNavigate(item.id)}
             >
-              <item.icon size={19} strokeWidth={1.9} />
-              <span>{item.label}</span>
-              {item.id === "ask" && <span className="nav-new">AI</span>}
+              {item.label}
             </button>
           ))}
         </nav>
 
-        <div className="sidebar-spacer" />
-        <div className="sidebar-trust">
-          <ShieldCheck size={18} />
-          <div>
-            <strong>Sandbox protected</strong>
-            <span>Only simulated bank data</span>
-          </div>
-        </div>
-        <nav className="secondary-nav" aria-label="Secondary navigation">
+        <div className="topnav-actions">
+          <span
+            className="trust-badge"
+            title={
+              realBanks
+                ? "Read-only: SpendLens can never move your money"
+                : "Sandbox protected: only simulated bank data"
+            }
+          >
+            <ShieldCheck size={15} aria-hidden="true" />
+            <span>{realBanks ? "Read-only" : "Sandbox protected"}</span>
+          </span>
+          <MonthPicker
+            month={month}
+            options={monthOptions}
+            onChange={onMonthChange}
+          />
           <button
-            className={`nav-item ${activeView === "settings" ? "nav-item-active" : ""}`}
-            onClick={() => onNavigate("settings")}
+            type="button"
+            className="btn btn-primary connect-button"
+            aria-label="Connect account"
+            onClick={onConnect}
           >
-            <Settings size={18} />
-            Settings
+            <Plus size={17} aria-hidden="true" />
+            <span>Connect</span>
           </button>
-          <button className="nav-item">
-            <HelpCircle size={18} />
-            Help centre
-          </button>
-        </nav>
-        <div className="profile-card">
-          <span className="avatar">ND</span>
-          <div>
-            <strong>{displayName}</strong>
-            <span>Personal workspace</span>
+          <div className="avatar-menu" ref={menuRef}>
+            <button
+              type="button"
+              className="avatar"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              aria-label={`${displayName}'s menu`}
+              onClick={() => setMenuOpen((open) => !open)}
+            >
+              {initials}
+            </button>
+            {menuOpen && (
+              <div className="menu" role="menu">
+                <div className="menu-head">
+                  <strong>{displayName}</strong>
+                  <span>{email}</span>
+                </div>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onNavigate("settings");
+                  }}
+                >
+                  <Settings size={17} /> Settings
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onSignOut();
+                  }}
+                >
+                  <LogOut size={17} /> Sign out
+                </button>
+              </div>
+            )}
           </div>
-          <MoreHorizontal size={18} />
         </div>
-      </aside>
-    </>
-  );
-}
-
-function Topbar({
-  month,
-  onMonthChange,
-  searchTerm,
-  onSearchChange,
-  showSearch,
-  onConnect,
-  onMenu,
-}: {
-  month: string;
-  onMonthChange: (value: string) => void;
-  searchTerm: string;
-  onSearchChange: (value: string) => void;
-  showSearch: boolean;
-  onConnect: () => void;
-  onMenu: () => void;
-}) {
-  return (
-    <header className="topbar">
-      <div className="topbar-left">
-        <button className="mobile-menu" aria-label="Open menu" onClick={onMenu}>
-          <Menu size={21} />
-        </button>
-        {showSearch && (
-          <label className="global-search">
-            <Search size={18} />
-            <input
-              aria-label="Search transactions"
-              value={searchTerm}
-              onChange={(event) => onSearchChange(event.target.value)}
-              placeholder="Search transactions"
-            />
-            <span className="search-shortcut">⌘ K</span>
-          </label>
-        )}
-      </div>
-      <div className="topbar-actions">
-        <label className="month-select">
-          <span className="sr-only">Reporting month</span>
-          <select
-            value={month}
-            onChange={(event) => onMonthChange(event.target.value)}
-          >
-            {monthOptions.map((option) => (
-              <option key={option} value={option}>
-                {monthLabel(option)}
-              </option>
-            ))}
-          </select>
-          <ChevronDown size={15} />
-        </label>
-        <button
-          className="primary-button"
-          aria-label="Connect account"
-          onClick={onConnect}
-        >
-          <Plus size={17} />
-          <span>Connect account</span>
-        </button>
       </div>
     </header>
   );
 }
+
+function TabBar({
+  activeView,
+  onNavigate,
+}: {
+  activeView: View;
+  onNavigate: (view: View) => void;
+}) {
+  return (
+    <nav className="tabbar" aria-label="Primary navigation">
+      {navItems.map((item) => (
+        <button
+          type="button"
+          key={item.id}
+          className={activeView === item.id ? "is-active" : ""}
+          aria-current={activeView === item.id ? "page" : undefined}
+          onClick={() => onNavigate(item.id)}
+        >
+          <item.icon size={21} strokeWidth={2.1} aria-hidden="true" />
+          <span>{item.short}</span>
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+/* ---------- overview ---------- */
 
 function Overview({
   month,
@@ -544,6 +1233,7 @@ function Overview({
   transactions,
   selectedCategory,
   onAsk,
+  onConnect,
   onCategorySelect,
   onSelectTransaction,
   displayName,
@@ -555,17 +1245,24 @@ function Overview({
   transactions: Transaction[];
   selectedCategory: string | null;
   onAsk: () => void;
+  onConnect: () => void;
   onCategorySelect: (category: string) => void;
   onSelectTransaction: (transaction: Transaction) => void;
   displayName: string;
 }) {
   const changeIsDown = summary.changePercent < 0;
-  const largestCategoryAmount = Math.max(
-    ...categories.map((category) => category.amount),
-    1,
-  );
+  const changeAmount = Math.abs(summary.spending - summary.previousSpending);
+  const pending = pendingSpending(transactions, month);
+  const insight = buildInsight(transactions, month, summary);
+  const kept = summary.net;
+  const jarFill =
+    summary.income > 0 ? Math.min(Math.max(kept / summary.income, 0), 1) : 0;
+  const monthTransactions = transactionsForMonth(transactions, month);
+  const recent = [...monthTransactions]
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .slice(0, 5);
   const selectedCategoryTransactions = selectedCategory
-    ? transactionsForMonth(transactions, month)
+    ? monthTransactions
         .filter(
           (transaction) =>
             !transaction.excluded &&
@@ -577,203 +1274,317 @@ function Overview({
   const selectedCategorySummary = selectedCategory
     ? categories.find((category) => category.category === selectedCategory)
     : undefined;
-  const selectedCategoryColor =
-    selectedCategorySummary?.color ??
-    (selectedCategory
-      ? (categoryColors[selectedCategory] ?? "#8a928d")
-      : "#8a928d");
+  const tone =
+    monthTransactions.length === 0
+      ? `Nothing in ${monthName(month)} yet.`
+      : kept < 0
+        ? `${monthName(month)} has been a heavier month.`
+        : changeIsDown
+          ? `${monthName(month)} is looking good.`
+          : `${monthName(month)} is on track.`;
+
+  if (monthTransactions.length === 0 && accounts.length === 0) {
+    return (
+      <div className="overview">
+        <section className="empty-hero card">
+          <span className="empty-hero-art" aria-hidden="true">
+            <Plus size={28} />
+          </span>
+          <h1>Good morning, {displayName}</h1>
+          <p>
+            Connect a bank or card and SpendLens will show where your money
+            goes, month by month.
+          </p>
+          <button type="button" className="btn btn-primary btn-lg" onClick={onConnect}>
+            <Plus size={18} /> Connect your first account
+          </button>
+        </section>
+      </div>
+    );
+  }
 
   return (
-    <div className="overview-simple">
+    <div className="overview">
       <section className="page-heading overview-heading">
         <div>
-          <h1>Good morning, {displayName}</h1>
-          <p>Your money in {monthLabel(month)}, at a glance.</p>
-        </div>
-        <div className="sync-status">
-          <span className="status-dot" />
-          Accounts up to date
-          <span>2m ago</span>
+          <p className="eyebrow eyebrow-plum">Good morning, {displayName}</p>
+          <h1>{tone}</h1>
         </div>
       </section>
 
-      <section className="money-summary" aria-label="Monthly summary">
-        <div className="balance-summary">
-          <span>Total balance</span>
-          <strong>{formatCurrency(totalNetWorth(accounts))}</strong>
-          <small>
-            Across {accounts.length} connected{" "}
-            {accounts.length === 1 ? "account" : "accounts"}
-          </small>
-        </div>
-        <div className="month-summary">
-          <div>
-            <span>Spent this month</span>
-            <strong>{formatCurrency(summary.spending)}</strong>
-            <small className={changeIsDown ? "summary-good" : "summary-warn"}>
-              {Math.abs(summary.changePercent).toFixed(1)}%{" "}
+      <section className="overview-grid" aria-label="Monthly summary">
+        <article className="card jar-card">
+          <svg
+            className="jar"
+            viewBox="0 0 150 190"
+            role="img"
+            aria-label={`${Math.round(jarFill * 100)}% of income kept`}
+          >
+            <rect x="45" y="4" width="60" height="18" rx="7" className="jar-lid" />
+            <defs>
+              <clipPath id="jar-shape">
+                <path d="M30 30h90c10 0 18 8 18 18v116c0 13-10 22-22 22H34c-12 0-22-9-22-22V48c0-10 8-18 18-18z" />
+              </clipPath>
+            </defs>
+            <path
+              className="jar-glass"
+              d="M30 30h90c10 0 18 8 18 18v116c0 13-10 22-22 22H34c-12 0-22-9-22-22V48c0-10 8-18 18-18z"
+            />
+            <g clipPath="url(#jar-shape)">
+              <path
+                className="jar-fill"
+                style={{ transform: `translateY(${(1 - jarFill) * 156}px)` }}
+                d="M0 30 q37 -10 75 0 t75 0 V190 H0z"
+              />
+            </g>
+            <text x="75" y="120" textAnchor="middle" className="jar-label">
+              {Math.round(jarFill * 100)}%
+            </text>
+          </svg>
+          <div className="jar-copy">
+            {kept >= 0 ? (
+              <>
+                <span className="card-label">You kept</span>
+                <Money amount={kept} className="hero-money" />
+                <p>
+                  of the {formatCurrency(summary.income)} that came in this
+                  month.
+                </p>
+              </>
+            ) : (
+              <>
+                <span className="card-label">Spent more than came in</span>
+                <Money amount={Math.abs(kept)} className="hero-money" />
+                <p>
+                  That happens. {formatCurrency(summary.spending)} went out
+                  against {formatCurrency(summary.income)} in.
+                </p>
+              </>
+            )}
+          </div>
+        </article>
+
+        <article className="card spent-card">
+          <span className="card-label">Spent this month</span>
+          <Money amount={summary.spending} className="big-money" />
+          {summary.previousSpending > 0 && (
+            <span className={`chip-stat ${changeIsDown ? "is-good" : "is-warn"}`}>
+              {changeIsDown ? "↓" : "↑"} {formatCurrency(changeAmount, { compact: true })}{" "}
               {changeIsDown ? "less" : "more"} than last month
+              <span className="sr-only">
+                ({Math.abs(summary.changePercent).toFixed(1)}%)
+              </span>
+            </span>
+          )}
+          {pending > 0 && (
+            <p className="muted small">
+              {formatCurrency(pending)} still pending isn&apos;t counted yet.
+            </p>
+          )}
+          <div className="spent-balance">
+            <span className="card-label">Total balance</span>
+            <strong className="num">{formatCurrency(totalNetWorth(accounts))}</strong>
+            <small className="muted">
+              Across {accounts.length} connected{" "}
+              {accounts.length === 1 ? "account" : "accounts"}
             </small>
           </div>
-        </div>
-      </section>
+        </article>
 
-      <section className="simple-overview-grid">
+        <aside className="card lens-card" aria-label="SpendLens insight">
+          <span className="lens-kicker">
+            <span className="lens-icon" aria-hidden="true">
+              <Sparkles size={15} />
+            </span>
+            SpendLens insight
+          </span>
+          <strong className="lens-headline">{insight.headline}</strong>
+          <p>{insight.body}</p>
+          {ASK_ENABLED && (
+            <button type="button" className="btn btn-dark" onClick={onAsk}>
+              Ask SpendLens <ArrowUpRight size={16} />
+            </button>
+          )}
+        </aside>
+
         <article
-          className={`panel simple-categories-panel ${
-            selectedCategory ? "category-panel-focused" : ""
-          }`}
+          className={`card categories-card ${selectedCategory ? "is-focused" : ""}`}
         >
-          <div className="category-panel-content">
-            {selectedCategory ? (
-              <section
-                className="category-focus-view"
-                id="category-transaction-list"
-                aria-labelledby="category-focus-title"
-              >
-                <span
-                  className="category-focus-accent"
-                  style={{ background: selectedCategoryColor }}
-                  aria-hidden="true"
-                />
-                <header className="category-focus-header">
-                  <div className="category-focus-identity">
-                    <button
-                      type="button"
-                      className="category-focus-back"
-                      aria-label="Back to all categories"
-                      onClick={() => onCategorySelect(selectedCategory)}
-                    >
-                      <ArrowLeft size={19} />
-                    </button>
-                    <span
-                      className="category-focus-dot"
-                      style={{ background: selectedCategoryColor }}
-                      aria-hidden="true"
-                    />
-                    <div>
-                      <h3 id="category-focus-title">{selectedCategory}</h3>
-                      <p>
-                        {selectedCategoryTransactions.length}{" "}
-                        {selectedCategoryTransactions.length === 1
-                          ? "transaction"
-                          : "transactions"}{" "}
-                        in {monthLabel(month)}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="category-focus-total">
-                    <strong>
-                      {formatCurrency(selectedCategorySummary?.amount ?? 0)}
-                    </strong>
-                    <span>Total spent</span>
-                  </div>
-                </header>
-
-                <div className="category-ledger-header" aria-hidden="true">
-                  <span>Merchant</span>
-                  <span>Date</span>
-                  <span>Amount</span>
+          {selectedCategory ? (
+            <section
+              className="category-focus-view"
+              id="category-transaction-list"
+              aria-labelledby="category-focus-title"
+              data-cat={categoryKey(selectedCategory)}
+            >
+              <header className="category-focus-header">
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="Back to all categories"
+                  onClick={() => onCategorySelect(selectedCategory)}
+                >
+                  <ArrowLeft size={19} />
+                </button>
+                <span className="cat-blob" aria-hidden="true">
+                  <CategoryIcon category={selectedCategory} size={22} />
+                </span>
+                <div className="category-focus-title">
+                  <h2 id="category-focus-title">{selectedCategory}</h2>
+                  <p>
+                    {selectedCategoryTransactions.length}{" "}
+                    {selectedCategoryTransactions.length === 1
+                      ? "transaction"
+                      : "transactions"}{" "}
+                    in {monthLabel(month)}
+                  </p>
                 </div>
-                <div className="category-ledger-rows">
-                  <TransactionList
-                    transactions={selectedCategoryTransactions}
-                    accounts={accounts}
-                    onSelect={onSelectTransaction}
-                  />
+                <div className="category-focus-total">
+                  <Money amount={selectedCategorySummary?.amount ?? 0} />
+                  <span>
+                    {summary.spending > 0 && selectedCategorySummary
+                      ? `${((selectedCategorySummary.amount / summary.spending) * 100).toFixed(0)}% of spending`
+                      : "Total spent"}
+                  </span>
                 </div>
-                {selectedCategoryTransactions.length === 0 && (
-                  <div className="category-ledger-empty">
-                    No transactions in this category for {monthLabel(month)}.
-                  </div>
-                )}
-              </section>
-            ) : (
-              <div className="category-overview-state">
-                <div className="panel-header">
-                  <div>
-                    <h2>Where your money went</h2>
-                    <p>Every spending category from this month.</p>
-                  </div>
+              </header>
+              <TransactionList
+                transactions={selectedCategoryTransactions}
+                accounts={accounts}
+                onSelect={onSelectTransaction}
+              />
+              {selectedCategoryTransactions.length === 0 && (
+                <div className="empty-inline">
+                  No transactions in this category for {monthLabel(month)}.
                 </div>
-                <div className="simple-category-list">
+              )}
+            </section>
+          ) : (
+            <div className="category-overview-state">
+              <div className="card-head">
+                <div>
+                  <h2>Where your money went</h2>
+                  <p>Every spending category from this month. Tap one to see its transactions.</p>
+                </div>
+              </div>
+              {categories.length === 0 ? (
+                <div className="empty-inline">
+                  No settled spending in {monthLabel(month)} yet.
+                </div>
+              ) : (
+                <div className="tile-grid">
                   {categories.map((category) => (
                     <button
                       type="button"
-                      className="simple-category-row"
+                      className="tile"
+                      data-cat={categoryKey(category.category)}
                       key={category.category}
                       onClick={() => onCategorySelect(category.category)}
                       aria-expanded="false"
                       aria-controls="category-transaction-list"
                       aria-label={`View ${category.category} transactions, ${formatCurrency(category.amount)}`}
                     >
-                      <span className="simple-category-heading">
-                        <span>{category.category}</span>
-                        <span className="simple-category-value">
-                          <strong>{formatCurrency(category.amount)}</strong>
-                          <ChevronRight size={15} />
-                        </span>
+                      <span className="cat-blob" aria-hidden="true">
+                        <CategoryIcon category={category.category} size={18} />
                       </span>
-                      <span
-                        className="simple-category-track"
-                        aria-hidden="true"
-                      >
-                        <i
-                          style={{
-                            width: `${Math.max(
-                              (category.amount / largestCategoryAmount) * 100,
-                              5,
-                            )}%`,
-                            background: category.color,
-                          }}
-                        />
+                      <span className="tile-name">{category.category}</span>
+                      <span className="tile-foot">
+                        <span className="tile-amount">
+                          {formatCurrency(category.amount)}
+                        </span>
+                        <span className="tile-share">
+                          {summary.spending > 0
+                            ? `${Math.round((category.amount / summary.spending) * 100)}%`
+                            : ""}
+                        </span>
                       </span>
                     </button>
                   ))}
                 </div>
-              </div>
-            )}
+              )}
+            </div>
+          )}
+        </article>
+
+        <article className="card lately-card">
+          <div className="card-head">
+            <div>
+              <h2>Lately</h2>
+              <p>Your most recent activity.</p>
+            </div>
           </div>
+          {recent.length === 0 ? (
+            <div className="empty-inline">No activity this month yet.</div>
+          ) : (
+            <TransactionList
+              transactions={recent}
+              accounts={accounts}
+              onSelect={onSelectTransaction}
+            />
+          )}
+          {ASK_ENABLED && (
+            <button type="button" className="ask-pill" onClick={onAsk}>
+              <span>Ask anything about your money…</span>
+              <span className="ask-pill-go" aria-hidden="true">
+                <ArrowUpRight size={18} />
+              </span>
+            </button>
+          )}
         </article>
       </section>
-
-      <aside className="simple-insight" aria-label="SpendLens insight">
-        <div className="simple-insight-icon">
-          <Sparkles size={17} />
-        </div>
-        <div>
-          <span>SpendLens insight</span>
-          <strong>Everyday spending is down 14% this month.</strong>
-          <p>Dining and shopping are down, leaving about $186 more available.</p>
-        </div>
-        <button className="secondary-button" onClick={onAsk}>
-          Ask SpendLens
-          <ArrowUpRight size={15} />
-        </button>
-      </aside>
     </div>
   );
 }
+
+/* ---------- transactions ---------- */
 
 function TransactionsView({
   month,
   transactions,
   accounts,
+  searchTerm,
+  onSearchChange,
   categoryFilter,
   accountFilter,
   onCategoryFilter,
   onAccountFilter,
   onSelectTransaction,
+  onExport,
 }: {
   month: string;
   transactions: Transaction[];
   accounts: Account[];
+  searchTerm: string;
+  onSearchChange: (value: string) => void;
   categoryFilter: string;
   accountFilter: string;
   onCategoryFilter: (value: string) => void;
   onAccountFilter: (value: string) => void;
   onSelectTransaction: (transaction: Transaction) => void;
+  onExport: () => void;
 }) {
+  const sorted = [...transactions].sort((a, b) => b.date.localeCompare(a.date));
+  const groups: Array<{ date: string; items: Transaction[] }> = [];
+  for (const transaction of sorted) {
+    const last = groups[groups.length - 1];
+    if (last?.date === transaction.date) last.items.push(transaction);
+    else groups.push({ date: transaction.date, items: [transaction] });
+  }
+  const spendingInView = Math.abs(
+    transactions
+      .filter(
+        (transaction) =>
+          transaction.amount < 0 &&
+          transaction.status === "posted" &&
+          !transaction.excluded,
+      )
+      .reduce((total, transaction) => total + transaction.amount, 0),
+  );
+  const filtersActive =
+    categoryFilter !== "All categories" ||
+    accountFilter !== "All accounts" ||
+    searchTerm !== "";
+
   return (
     <>
       <section className="page-heading page-heading-row">
@@ -781,82 +1592,130 @@ function TransactionsView({
           <p className="eyebrow">All activity</p>
           <h1>Transactions</h1>
           <p>
-            {transactions.length} transactions across {accounts.length} accounts
-            in {monthLabel(month)}.
+            {transactions.length}{" "}
+            {transactions.length === 1 ? "transaction" : "transactions"} across{" "}
+            {accounts.length} accounts in {monthLabel(month)}.
           </p>
         </div>
-        <button className="secondary-button">
-          <ArrowDownLeft size={17} /> Export CSV
-        </button>
+        <div className="heading-aside">
+          <p className="view-total" aria-live="polite">
+            <span>Spending in view</span>
+            <strong className="num">{formatCurrency(spendingInView)}</strong>
+          </p>
+          <button
+            type="button"
+            className="btn btn-soft"
+            onClick={onExport}
+            disabled={transactions.length === 0}
+          >
+            <Download size={17} /> Export CSV
+          </button>
+        </div>
       </section>
-      <section className="panel full-panel">
-        <div className="filter-row">
-          <div className="filter-label">
-            <ListFilter size={17} />
-            Filters
-          </div>
-          <label className="filter-select">
-            <span className="sr-only">Filter by category</span>
-            <select
-              value={categoryFilter}
-              onChange={(event) => onCategoryFilter(event.target.value)}
-            >
-              <option>All categories</option>
-              {Object.keys(categoryColors).map((category) => (
-                <option key={category}>{category}</option>
-              ))}
-            </select>
-            <ChevronDown size={14} />
-          </label>
-          <label className="filter-select">
-            <span className="sr-only">Filter by account</span>
-            <select
-              value={accountFilter}
-              onChange={(event) => onAccountFilter(event.target.value)}
-            >
-              <option>All accounts</option>
-              {accounts.map((account) => (
-                <option key={account.id} value={account.id}>
-                  {account.name} •{account.mask}
-                </option>
-              ))}
-            </select>
-            <ChevronDown size={14} />
-          </label>
-          {(categoryFilter !== "All categories" ||
-            accountFilter !== "All accounts") && (
+
+      <section className="filters" aria-label="Filters">
+        <label className="search-pill">
+          <Search size={18} aria-hidden="true" />
+          <input
+            type="search"
+            aria-label="Search transactions"
+            value={searchTerm}
+            onChange={(event) => onSearchChange(event.target.value)}
+            placeholder="Search merchants or statements"
+          />
+          {searchTerm && (
             <button
-              className="clear-button"
-              onClick={() => {
-                onCategoryFilter("All categories");
-                onAccountFilter("All accounts");
-              }}
+              type="button"
+              className="search-clear"
+              aria-label="Clear search"
+              onClick={() => onSearchChange("")}
             >
-              Clear filters
+              <X size={15} />
             </button>
           )}
-        </div>
-        <div className="transaction-table-header">
-          <span>Merchant</span>
-          <span>Account</span>
-          <span>Category</span>
-          <span>Date</span>
-          <span>Amount</span>
-        </div>
-        <TransactionList
-          transactions={transactions}
-          accounts={accounts}
-          onSelect={onSelectTransaction}
-          detailed
-        />
-        {transactions.length === 0 && (
-          <div className="empty-state">
-            <Search size={24} />
-            <h3>No matching transactions</h3>
-            <p>Try clearing a filter or searching for another merchant.</p>
-          </div>
+        </label>
+        <label className="select-pill">
+          <span className="sr-only">Filter by account</span>
+          <select
+            value={accountFilter}
+            onChange={(event) => onAccountFilter(event.target.value)}
+          >
+            <option>All accounts</option>
+            {accounts.map((account) => (
+              <option key={account.id} value={account.id}>
+                {account.name} •{account.mask}
+              </option>
+            ))}
+          </select>
+          <ChevronDown size={15} aria-hidden="true" />
+        </label>
+        {filtersActive && (
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => {
+              onCategoryFilter("All categories");
+              onAccountFilter("All accounts");
+              onSearchChange("");
+            }}
+          >
+            Clear filters
+          </button>
         )}
       </section>
+
+      <div className="chip-row" role="group" aria-label="Filter by category">
+        <button
+          type="button"
+          className={`chip ${categoryFilter === "All categories" ? "is-on" : ""}`}
+          aria-pressed={categoryFilter === "All categories"}
+          onClick={() => onCategoryFilter("All categories")}
+        >
+          All
+        </button>
+        {Object.keys(categoryColors).map((category) => (
+          <button
+            type="button"
+            key={category}
+            data-cat={categoryKey(category)}
+            className={`chip chip-cat ${categoryFilter === category ? "is-on" : ""}`}
+            aria-pressed={categoryFilter === category}
+            onClick={() =>
+              onCategoryFilter(
+                categoryFilter === category ? "All categories" : category,
+              )
+            }
+          >
+            {category}
+          </button>
+        ))}
+      </div>
+
+      {groups.length === 0 ? (
+        <div className="card empty-state">
+          <span className="empty-art" aria-hidden="true">
+            <Search size={24} />
+          </span>
+          <h3>No matching transactions</h3>
+          <p>Try clearing a filter or searching for another merchant.</p>
+        </div>
+      ) : (
+        <div className="day-groups">
+          {groups.map((group) => (
+            <section className="day-group" key={group.date}>
+              <h2 className="day-heading">{dayHeading(group.date)}</h2>
+              <div className="card list-card">
+                <TransactionList
+                  transactions={group.items}
+                  accounts={accounts}
+                  onSelect={onSelectTransaction}
+                  detailed
+                />
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
     </>
   );
 }
@@ -873,7 +1732,7 @@ function TransactionList({
   detailed?: boolean;
 }) {
   return (
-    <div className={`transaction-list ${detailed ? "transaction-list-detailed" : ""}`}>
+    <div className={`transaction-list ${detailed ? "is-detailed" : ""}`}>
       {transactions.map((transaction) => {
         const account = accounts.find(
           (item) => item.id === transaction.accountId,
@@ -883,55 +1742,42 @@ function TransactionList({
           transaction.category;
         return (
           <button
+            type="button"
             className="transaction-row"
             key={transaction.id}
             onClick={() => onSelect(transaction)}
           >
-            <span
-              className="merchant-logo"
-              style={{ backgroundColor: transaction.logoColor }}
-            >
-              {transaction.logoText}
-            </span>
+            <MerchantLogo transaction={transaction} />
             <span className="transaction-main">
               <strong>{transaction.merchant}</strong>
-              <small>
-                {transaction.status === "pending" && (
-                  <span className="pending-pill">Pending</span>
-                )}
-                {!detailed && categoryLabel}
-              </small>
-            </span>
-            {detailed && (
-              <>
-                <span className="transaction-account">
-                  {account?.name}
-                  <small>••{account?.mask}</small>
-                </span>
-                <span className="transaction-category">
-                  <i
-                    style={{
-                      background:
-                        categoryColors[categoryLabel] ?? "#8a928d",
-                    }}
-                  />
+              <span className="transaction-sub">
+                <span
+                  className={`cat-pill ${transaction.status === "pending" ? "is-pending" : ""}`}
+                  data-cat={categoryKey(transaction.category)}
+                >
+                  {transaction.status === "pending" && "Pending · "}
                   {categoryLabel}
                 </span>
-              </>
-            )}
-            <span className="transaction-date">
-              {new Intl.DateTimeFormat("en-CA", {
-                month: "short",
-                day: "numeric",
-                timeZone: "UTC",
-              }).format(new Date(`${transaction.date}T12:00:00Z`))}
+                {transaction.excluded && (
+                  <span className="muted small">Not counted</span>
+                )}
+                {!detailed && (
+                  <span className="muted small">{shortDate(transaction.date)}</span>
+                )}
+              </span>
             </span>
+            {detailed && (
+              <span className="transaction-account">
+                {account?.name}
+                <small>••{account?.mask}</small>
+              </span>
+            )}
             <span
-              className={`transaction-amount ${transaction.amount > 0 ? "amount-positive" : ""}`}
+              className={`transaction-amount num ${transaction.amount > 0 ? "amount-positive" : ""}`}
             >
               {formatCurrency(transaction.amount, { showSign: true })}
             </span>
-            <ChevronRight className="transaction-chevron" size={15} />
+            <ChevronRight className="transaction-chevron" size={16} aria-hidden="true" />
           </button>
         );
       })}
@@ -939,101 +1785,189 @@ function TransactionList({
   );
 }
 
+/* ---------- accounts ---------- */
+
 function AccountsView({
   accounts,
+  syncing,
   onConnect,
   onSync,
   onDisconnect,
+  onReconnected,
+  onError,
 }: {
   accounts: Account[];
+  syncing: boolean;
   onConnect: () => void;
   onSync: () => void;
   onDisconnect: (account: Account) => void;
+  onReconnected: () => void;
+  onError: (message: string) => void;
 }) {
+  const realBanks = useContext(RealBanksContext);
+  const isDebt = (account: Account) =>
+    account.type === "credit" || account.type === "loan";
+  const cash = accounts
+    .filter((account) => !isDebt(account))
+    .reduce((total, account) => total + account.balance, 0);
+  const owed = Math.max(
+    0,
+    -accounts
+      .filter(isDebt)
+      .reduce((total, account) => total + account.balance, 0),
+  );
+  const cashShare = cash + owed > 0 ? (cash / (cash + owed)) * 100 : 100;
+  const institutions = new Set(accounts.map((account) => account.institution))
+    .size;
+
   return (
     <>
       <section className="page-heading page-heading-row">
         <div>
           <p className="eyebrow">Connected money</p>
           <h1>Accounts</h1>
-          <p>Balances and connection status across your financial life.</p>
+          <p>
+            {accounts.length} {accounts.length === 1 ? "account" : "accounts"} at{" "}
+            {institutions} {institutions === 1 ? "institution" : "institutions"},
+            read-only.
+          </p>
         </div>
         <div className="heading-actions">
-          <button className="secondary-button" onClick={onSync}>
-            <RefreshCw size={16} /> Sync all
+          <button
+            type="button"
+            className={`btn btn-soft ${syncing ? "is-loading" : ""}`}
+            onClick={onSync}
+            disabled={syncing}
+          >
+            <RefreshCw size={16} className={syncing ? "spin" : ""} />
+            {syncing ? "Syncing…" : "Sync all"}
           </button>
-          <button className="primary-button" onClick={onConnect}>
+          <button type="button" className="btn btn-primary" onClick={onConnect}>
             <Plus size={17} /> Connect account
           </button>
         </div>
       </section>
 
-      <section className="account-hero">
+      <section className="card net-card">
         <div>
-          <span>Combined balance</span>
-          <strong>{formatCurrency(totalNetWorth(accounts))}</strong>
+          <span className="card-label">Combined balance</span>
+          <Money amount={totalNetWorth(accounts)} className="hero-money" />
           <small>Across {accounts.length} connected accounts</small>
         </div>
-        <div className="account-hero-icon">
-          <CircleDollarSign size={34} />
+        <div className="net-split">
+          <span className="net-bar" aria-hidden="true">
+            <i style={{ width: `${cashShare}%` }} />
+          </span>
+          <span className="net-legend">
+            <span>
+              <i className="dot dot-cash" /> Cash{" "}
+              <strong className="num">{formatCurrency(cash)}</strong>
+            </span>
+            <span>
+              <i className="dot dot-owed" />{" "}
+              {accounts.some(({ type }) => type === "loan")
+                ? "Owed"
+                : "Owed on credit"}{" "}
+              <strong className="num">{formatCurrency(owed)}</strong>
+            </span>
+          </span>
         </div>
       </section>
 
       <section className="account-grid">
-        {accounts.map((account) => (
-          <article className="account-card" key={account.id}>
-            <div className="account-card-top">
-              <span
-                className="institution-logo"
-                style={{ background: account.color }}
-              >
-                {account.institutionShort}
-              </span>
-              <div>
-                <strong>{account.institution}</strong>
-                <span>{account.name}</span>
+        {accounts.map((account) => {
+          const isOwed = isDebt(account) && account.balance <= 0;
+          return (
+            <article className="card account-card" key={account.id}>
+              <div className="account-card-top">
+                <span
+                  className="institution-logo"
+                  style={{ background: account.color }}
+                  aria-hidden="true"
+                >
+                  {account.institutionShort}
+                </span>
+                <div>
+                  <strong>{account.name}</strong>
+                  <span>
+                    {account.institution} ••{account.mask}
+                  </span>
+                </div>
               </div>
+              <div className="account-balance">
+                <span className="card-label">
+                  {isOwed ? "Owed" : "Balance"}
+                </span>
+                <strong className={`num ${isOwed ? "amount-owed" : ""}`}>
+                  {formatCurrency(Math.abs(account.balance))}
+                </strong>
+                {account.type === "credit" && account.available !== undefined && (
+                  <small className="muted">
+                    {formatCurrency(account.available)} available
+                  </small>
+                )}
+              </div>
+              <div className="account-meta">
+                <span className="badge">
+                  {accountTypeLabels[account.type]}
+                </span>
+                <span className="account-synced">
+                  <span className="status-dot" aria-hidden="true" />
+                  Synced {account.lastSynced}
+                </span>
+              </div>
+              {account.needsReconnect && (
+                <div className="account-alert">
+                  <p>
+                    {account.institution} needs you to sign in again before it
+                    shares new activity.
+                  </p>
+                  <PlaidReconnectButton
+                    accountId={account.id}
+                    institution={account.institution}
+                    onReconnected={onReconnected}
+                    onError={onError}
+                  />
+                </div>
+              )}
               <button
-                className="ghost-icon"
+                type="button"
+                className="btn btn-ghost btn-sm disconnect-button"
                 aria-label={`Disconnect ${account.institution}`}
-                title="Disconnect institution"
                 onClick={() => onDisconnect(account)}
               >
-                <MoreHorizontal size={18} />
+                <Unlink size={15} /> Disconnect
               </button>
-            </div>
-            <div className="account-balance">
-              <span>{account.type === "credit" ? "Current balance" : "Balance"}</span>
-              <strong>{formatCurrency(Math.abs(account.balance))}</strong>
-            </div>
-            <div className="account-meta">
-              <span>•••• {account.mask}</span>
-              <span className="account-synced">
-                <span className="status-dot" />
-                Synced {account.lastSynced}
-              </span>
-            </div>
-          </article>
-        ))}
-        <button className="add-account-card" onClick={onConnect}>
-          <span>
+            </article>
+          );
+        })}
+        <button type="button" className="add-account-card" onClick={onConnect}>
+          <span aria-hidden="true">
             <Plus size={22} />
           </span>
           <strong>Connect another account</strong>
-          <small>Use Plaid Sandbox to add a bank or card</small>
+          <small>
+            {realBanks
+              ? "Add another bank or card through Plaid"
+              : "Use Plaid Sandbox to add a bank or card"}
+          </small>
         </button>
       </section>
     </>
   );
 }
 
+/* ---------- ask ---------- */
+
 function AskView({
   month,
   transactions,
+  aiEnabled,
   onToast,
 }: {
   month: string;
   transactions: Transaction[];
+  aiEnabled: boolean | null;
   onToast: (message: string) => void;
 }) {
   const [question, setQuestion] = useState("");
@@ -1046,6 +1980,12 @@ function AskView({
     },
   ]);
   const [thinking, setThinking] = useState(false);
+  const endRef = useRef<HTMLDivElement>(null);
+  const realBanks = useContext(RealBanksContext);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: "nearest" });
+  }, [messages, thinking]);
 
   async function ask(value: string) {
     const trimmed = value.trim();
@@ -1089,26 +2029,32 @@ function AskView({
   return (
     <section className="ask-layout">
       <div className="ask-intro">
-        <span className="ask-spark">
+        <span className="lens-icon lens-icon-lg" aria-hidden="true">
           <Sparkles size={22} />
         </span>
-        <p className="eyebrow">AI financial assistant</p>
+        <p className="eyebrow eyebrow-plum">AI financial assistant</p>
         <h1>Ask your money a question.</h1>
         <p>
-          SpendLens turns your connected account activity into clear,
-          evidence-backed answers.
+          Plain answers drawn from your connected transactions, with the
+          numbers to back them up.
         </p>
         <div className="suggestion-list">
+          <span className="card-label">Try asking</span>
           {suggestedQuestions.map((suggestion) => (
-            <button key={suggestion} onClick={() => void ask(suggestion)}>
-              <MessageCircleMore size={16} />
-              {suggestion}
-              <ArrowUpRight size={15} />
+            <button
+              type="button"
+              key={suggestion}
+              onClick={() => void ask(suggestion)}
+              disabled={thinking}
+            >
+              <MessageCircleMore size={17} aria-hidden="true" />
+              <span>{suggestion}</span>
+              <ArrowUpRight size={16} aria-hidden="true" />
             </button>
           ))}
         </div>
-        <div className="ask-privacy">
-          <ShieldCheck size={18} />
+        <div className="privacy-note">
+          <ShieldCheck size={18} aria-hidden="true" />
           <div>
             <strong>Private by design</strong>
             <span>
@@ -1117,28 +2063,34 @@ function AskView({
           </div>
         </div>
       </div>
-      <div className="chat-panel">
+      <div className="card chat-panel">
         <div className="chat-header">
           <div>
-            <span className="chat-bot-icon">
-              <Bot size={18} />
+            <span className="brand-mark brand-mark-sm" aria-hidden="true">
+              <span className="brand-lens" />
             </span>
             <div>
-              <strong>SpendLens AI</strong>
-              <span>
-                <i /> Ready
+              <strong>SpendLens</strong>
+              <span className="chat-status">
+                <i className={aiEnabled === false ? "is-off" : ""} />{" "}
+                {thinking
+                  ? "Thinking…"
+                  : aiEnabled === false
+                    ? "AI is off · simple answers"
+                    : "Ready"}
               </span>
             </div>
           </div>
           <button
-            className="ghost-icon"
-            aria-label="Clear conversation"
+            type="button"
+            className="btn btn-ghost btn-sm"
             onClick={() => {
               setMessages((current) => current.slice(0, 1));
               onToast("Conversation cleared");
             }}
+            disabled={messages.length <= 1}
           >
-            <RefreshCw size={17} />
+            <RefreshCw size={15} /> Clear
           </button>
         </div>
         <div className="chat-messages" aria-live="polite">
@@ -1147,16 +2099,12 @@ function AskView({
               className={`chat-message chat-${message.role}`}
               key={`${message.role}-${index}`}
             >
-              {message.role === "assistant" && (
-                <span className="message-avatar">
-                  <Sparkles size={13} />
-                </span>
-              )}
-              <div>
+              <div className="bubble">
                 <p>{message.text}</p>
                 {message.role === "assistant" && index > 0 && (
                   <span className="answer-source">
-                    Based on your connected Sandbox transactions
+                    Based on your connected{realBanks ? "" : " Sandbox"}{" "}
+                    transactions
                   </span>
                 )}
               </div>
@@ -1164,22 +2112,33 @@ function AskView({
           ))}
           {thinking && (
             <div className="chat-message chat-assistant">
-              <span className="message-avatar">
-                <Sparkles size={13} />
-              </span>
-              <div className="thinking-dots" aria-label="Thinking">
+              <div className="bubble thinking-dots" aria-label="Thinking">
                 <span />
                 <span />
                 <span />
               </div>
             </div>
           )}
+          <div ref={endRef} />
+        </div>
+        <div className="chat-suggestions">
+          {suggestedQuestions.map((suggestion) => (
+            <button
+              type="button"
+              className="chip"
+              key={suggestion}
+              onClick={() => void ask(suggestion)}
+              disabled={thinking}
+            >
+              {suggestion}
+            </button>
+          ))}
         </div>
         <form className="chat-composer" onSubmit={submit}>
           <input
             value={question}
             onChange={(event) => setQuestion(event.target.value)}
-            placeholder="Ask about spending, income, or merchants…"
+            placeholder="Ask about spending, income or merchants…"
             aria-label="Question for SpendLens"
           />
           <button
@@ -1198,16 +2157,39 @@ function AskView({
   );
 }
 
+/* ---------- settings ---------- */
+
 function SettingsView({
   accountCount,
+  institutionCount,
+  theme,
+  onThemeChange,
+  aiEnabled,
+  onAiEnabledChange,
+  onManage,
   onConnect,
   onToast,
+  email,
+  onSignOut,
 }: {
   accountCount: number;
+  institutionCount: number;
+  theme: Theme;
+  onThemeChange: (theme: Theme) => void;
+  aiEnabled: boolean | null;
+  onAiEnabledChange: (next: boolean) => void;
+  onManage: () => void;
   onConnect: () => void;
   onToast: (message: string) => void;
+  email: string;
+  onSignOut: () => void;
 }) {
-  const [aiEnabled, setAiEnabled] = useState(true);
+  const realBanks = useContext(RealBanksContext);
+  const themes: Array<{ id: Theme; label: string; icon: typeof Sun }> = [
+    { id: "light", label: "Light", icon: Sun },
+    { id: "dark", label: "Dark", icon: Moon },
+    { id: "system", label: "System", icon: Monitor },
+  ];
 
   return (
     <>
@@ -1215,87 +2197,139 @@ function SettingsView({
         <div>
           <p className="eyebrow">Preferences</p>
           <h1>Settings</h1>
-          <p>Manage connected data, AI preferences, and your workspace.</p>
+          <p>
+            {ASK_ENABLED
+              ? "Connected data, the assistant, appearance and your session."
+              : "Connected data, appearance and your session."}
+          </p>
         </div>
       </section>
       <section className="settings-layout">
-        <article className="panel settings-card">
-          <div className="settings-heading">
-            <span>
-              <Link2 size={19} />
-            </span>
-            <div>
-              <h2>Connected accounts</h2>
-              <p>{accountCount} active Sandbox connections</p>
-            </div>
-            <button className="secondary-button" onClick={onConnect}>
-              Manage
+        <h2 className="settings-group">Your data</h2>
+        <article className="card settings-card">
+          <span className="settings-icon" aria-hidden="true">
+            <Landmark size={19} />
+          </span>
+          <div>
+            <h3>Connected accounts</h3>
+            <p>
+              {accountCount} {accountCount === 1 ? "account" : "accounts"} at{" "}
+              {institutionCount}{" "}
+              {institutionCount === 1 ? "institution" : "institutions"}
+              {realBanks ? ", read-only." : ", all Sandbox connections."}
+            </p>
+          </div>
+          <div className="settings-actions">
+            <button type="button" className="btn btn-soft" onClick={onManage}>
+              Manage accounts
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={onConnect}>
+              Connect
             </button>
           </div>
         </article>
-        <article className="panel settings-card">
-          <div className="settings-heading">
-            <span>
+        {ASK_ENABLED && (
+          <article className="card settings-card">
+            <span className="settings-icon" aria-hidden="true">
               <Sparkles size={19} />
             </span>
             <div>
-              <h2>AI-powered insights</h2>
-              <p>Allow aggregated financial data to generate explanations.</p>
+              <h3 id="ai-toggle-label">AI-powered insights</h3>
+              <p>
+                Let an AI model read your spending, transactions and balances to
+                answer questions in Ask SpendLens. When this is off, nothing is
+                sent to it and you get simpler built-in answers.
+              </p>
             </div>
             <label className="toggle">
               <input
                 type="checkbox"
-                checked={aiEnabled}
-                onChange={(event) => {
-                  setAiEnabled(event.target.checked);
-                  onToast(
-                    event.target.checked
-                      ? "AI insights enabled"
-                      : "AI insights disabled",
-                  );
-                }}
+                aria-labelledby="ai-toggle-label"
+                checked={aiEnabled ?? false}
+                disabled={aiEnabled === null}
+                onChange={(event) => onAiEnabledChange(event.target.checked)}
               />
               <span />
             </label>
+          </article>
+        )}
+        <article className="card settings-card">
+          <span className="settings-icon" aria-hidden="true">
+            <ShieldCheck size={19} />
+          </span>
+          <div>
+            <h3>Privacy and data</h3>
+            <p>Review retention or export everything SpendLens has imported.</p>
+          </div>
+          <button
+            type="button"
+            className="btn btn-soft"
+            onClick={() => onToast("Data export prepared")}
+          >
+            Export data
+          </button>
+        </article>
+
+        <h2 className="settings-group">Appearance</h2>
+        <article className="card settings-card">
+          <span className="settings-icon" aria-hidden="true">
+            <Sun size={19} />
+          </span>
+          <div>
+            <h3>Theme</h3>
+            <p>System follows your device&apos;s light or dark setting.</p>
+          </div>
+          <div className="segmented" role="radiogroup" aria-label="Theme">
+            {themes.map((option) => (
+              <button
+                type="button"
+                role="radio"
+                key={option.id}
+                aria-checked={theme === option.id}
+                className={theme === option.id ? "is-on" : ""}
+                onClick={() => onThemeChange(option.id)}
+              >
+                <option.icon size={15} aria-hidden="true" />
+                {option.label}
+              </button>
+            ))}
           </div>
         </article>
-        <article className="panel settings-card">
-          <div className="settings-heading">
-            <span>
-              <ShieldCheck size={19} />
-            </span>
-            <div>
-              <h2>Privacy and data</h2>
-              <p>Review retention or delete all imported Sandbox data.</p>
-            </div>
-            <button
-              className="secondary-button"
-              onClick={() => onToast("Data export prepared")}
-            >
-              Export data
-            </button>
+
+        <h2 className="settings-group">Session</h2>
+        <article className="card settings-card">
+          <span className="settings-icon" aria-hidden="true">
+            <LogOut size={19} />
+          </span>
+          <div>
+            <h3>Sign out</h3>
+            <p>Signed in as {email}</p>
           </div>
+          <button type="button" className="btn btn-soft" onClick={onSignOut}>
+            Sign out
+          </button>
         </article>
-        <article className="panel settings-card">
-          <div className="settings-heading">
-            <span>
-              <LogOut size={19} />
-            </span>
-            <div>
-              <h2>Session</h2>
-              <p>Sign out of your SpendLens workspace.</p>
-            </div>
-            <button
-              className="secondary-button"
-              onClick={() => onToast("Sign-out is managed by the host")}
-            >
-              Sign out
-            </button>
-          </div>
-        </article>
+        <p className="sandbox-note">
+          <ShieldCheck size={16} aria-hidden="true" />
+          {realBanks
+            ? "Read-only: SpendLens can't move your money, and never sees or stores bank passwords."
+            : "Sandbox protected: SpendLens only sees simulated bank data and never stores bank passwords."}
+        </p>
       </section>
     </>
   );
+}
+
+/* ---------- overlays ---------- */
+
+function useEscape(onEscape: () => void) {
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") onEscape();
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onEscape]);
 }
 
 function ConnectModal({
@@ -1306,56 +2340,151 @@ function ConnectModal({
 }: {
   onClose: () => void;
   onConnect: (institution: "rbc" | "scotia") => void;
-  onPlaidConnected: () => void;
+  onPlaidConnected: (historyPending: boolean) => void;
   onError: (message: string) => void;
 }) {
+  const realBanks = useContext(RealBanksContext);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEscape(onClose);
+  useEffect(() => closeRef.current?.focus(), []);
+
   return (
     <div className="modal-layer" role="presentation">
-      <button className="modal-scrim" onClick={onClose} aria-label="Close" />
+      <button
+        type="button"
+        className="scrim"
+        onClick={onClose}
+        aria-label="Close"
+        tabIndex={-1}
+      />
       <section
-        className="connect-modal"
+        className="modal connect-modal"
         role="dialog"
         aria-modal="true"
         aria-labelledby="connect-title"
       >
         <div className="modal-header">
           <div>
-            <span className="plaid-badge">Sandbox</span>
-            <h2 id="connect-title">Connect an institution</h2>
-            <p>Choose a simulated Plaid institution for this MVP.</p>
+            {!realBanks && <span className="badge badge-plum">Sandbox</span>}
+            <h2 id="connect-title">Connect a bank or card</h2>
+            <p>
+              {realBanks
+                ? "Your bank shares balances and transactions, read-only."
+                : "Pick a simulated institution. Nothing real is touched."}
+            </p>
           </div>
-          <button className="ghost-icon" onClick={onClose} aria-label="Close">
+          <button
+            type="button"
+            className="icon-button"
+            onClick={onClose}
+            aria-label="Close"
+            ref={closeRef}
+          >
             <X size={19} />
           </button>
         </div>
         <div className="institution-options">
           <PlaidLinkButton
+            realBanks={realBanks}
             onConnected={onPlaidConnected}
             onError={onError}
           />
-          <button onClick={() => onConnect("rbc")}>
-            <span style={{ background: "#1d55a5" }}>RBC</span>
-            <div>
-              <strong>RBC Royal Bank</strong>
-              <small>Chequing and savings</small>
-            </div>
-            <ChevronRight size={18} />
-          </button>
-          <button onClick={() => onConnect("scotia")}>
-            <span style={{ background: "#d94c45" }}>S</span>
-            <div>
-              <strong>Scotiabank</strong>
-              <small>Chequing and credit cards</small>
-            </div>
-            <ChevronRight size={18} />
-          </button>
+          {!realBanks && (
+            <>
+              <button type="button" onClick={() => onConnect("rbc")}>
+                <span style={{ background: "#1d55a5" }}>RBC</span>
+                <div>
+                  <strong>RBC Royal Bank</strong>
+                  <small>Chequing and savings</small>
+                </div>
+                <ChevronRight size={18} />
+              </button>
+              <button type="button" onClick={() => onConnect("scotia")}>
+                <span style={{ background: "#d94c45" }}>S</span>
+                <div>
+                  <strong>Scotiabank</strong>
+                  <small>Chequing and credit cards</small>
+                </div>
+                <ChevronRight size={18} />
+              </button>
+            </>
+          )}
         </div>
         <div className="modal-security">
-          <ShieldCheck size={18} />
+          <ShieldCheck size={18} aria-hidden="true" />
           <p>
-            This preview uses simulated data. SpendLens never sees or stores
-            bank passwords.
+            {realBanks
+              ? "You sign in with Plaid, not SpendLens. SpendLens never sees or stores bank passwords."
+              : "This preview uses simulated data. SpendLens never sees or stores bank passwords."}
           </p>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function DisconnectDialog({
+  account,
+  onCancel,
+  onConfirm,
+}: {
+  account: Account;
+  onCancel: () => void;
+  onConfirm: () => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const cancel = useCallback(() => {
+    if (!busy) onCancel();
+  }, [busy, onCancel]);
+  useEscape(cancel);
+  useEffect(() => cancelRef.current?.focus(), []);
+
+  return (
+    <div className="modal-layer" role="presentation">
+      <button
+        type="button"
+        className="scrim"
+        onClick={cancel}
+        aria-label="Keep connected"
+        tabIndex={-1}
+      />
+      <section
+        className="modal confirm-modal"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="disconnect-title"
+        aria-describedby="disconnect-body"
+      >
+        <span className="confirm-icon" aria-hidden="true">
+          <Unlink size={22} />
+        </span>
+        <h2 id="disconnect-title">Disconnect {account.institution}?</h2>
+        <p id="disconnect-body">
+          All locally imported accounts and transactions for this connection
+          will be removed. You can connect it again later.
+        </p>
+        <div className="confirm-actions">
+          <button
+            type="button"
+            className="btn btn-soft"
+            onClick={cancel}
+            ref={cancelRef}
+            disabled={busy}
+          >
+            Keep connected
+          </button>
+          <button
+            type="button"
+            className="btn btn-danger"
+            disabled={busy}
+            onClick={() => {
+              setBusy(true);
+              void onConfirm();
+            }}
+          >
+            {busy ? "Disconnecting…" : "Disconnect"}
+          </button>
         </div>
       </section>
     </div>
@@ -1373,34 +2502,54 @@ function TransactionDrawer({
   onClose: () => void;
   onUpdateCategory: (transactionId: string, category: string) => void;
 }) {
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEscape(onClose);
+  useEffect(() => closeRef.current?.focus(), []);
+  const current =
+    normalizeSpendingCategory(transaction.category) ?? transaction.category;
+
   return (
     <div className="drawer-layer">
-      <button className="drawer-scrim" onClick={onClose} aria-label="Close" />
-      <aside className="transaction-drawer" aria-label="Transaction details">
-        <div className="drawer-header">
-          <span>Transaction details</span>
-          <button className="ghost-icon" onClick={onClose} aria-label="Close">
+      <button
+        type="button"
+        className="scrim"
+        onClick={onClose}
+        aria-label="Close"
+        tabIndex={-1}
+      />
+      <aside
+        className="sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Transaction details"
+      >
+        <div className="sheet-header">
+          <span className="card-label">Transaction details</span>
+          <button
+            type="button"
+            className="icon-button"
+            onClick={onClose}
+            aria-label="Close"
+            ref={closeRef}
+          >
             <X size={19} />
           </button>
         </div>
-        <div className="drawer-merchant">
-          <span
-            className="drawer-logo"
-            style={{ background: transaction.logoColor }}
-          >
-            {transaction.logoText}
-          </span>
+        <div className="sheet-merchant">
+          <MerchantLogo transaction={transaction} large />
           <h2>{transaction.merchant}</h2>
           <strong
-            className={transaction.amount > 0 ? "amount-positive" : ""}
+            className={`num sheet-amount ${transaction.amount > 0 ? "amount-positive" : ""}`}
           >
             {formatCurrency(transaction.amount, { showSign: true })}
           </strong>
-          <span className="drawer-status">
-            <i /> {transaction.status === "posted" ? "Posted" : "Pending"}
+          <span
+            className={`badge ${transaction.status === "pending" ? "badge-warn" : "badge-good"}`}
+          >
+            {transaction.status === "posted" ? "Posted" : "Pending"}
           </span>
         </div>
-        <dl className="drawer-details">
+        <dl className="sheet-details">
           <div>
             <dt>Date</dt>
             <dd>
@@ -1418,36 +2567,42 @@ function TransactionDrawer({
           </div>
           <div>
             <dt>Original statement</dt>
-            <dd>{transaction.description}</dd>
-          </div>
-          <div>
-            <dt>Category</dt>
-            <dd>
-              <label className="drawer-category">
-                <span className="sr-only">Transaction category</span>
-                <select
-                  value={
-                    normalizeSpendingCategory(transaction.category) ??
-                    transaction.category
-                  }
-                  onChange={(event) =>
-                    onUpdateCategory(transaction.id, event.target.value)
-                  }
-                >
-                  {categoryOptions.map((category) => (
-                    <option key={category}>{category}</option>
-                  ))}
-                  <option>Income</option>
-                  <option>Transfer</option>
-                </select>
-                <ChevronDown size={14} />
-              </label>
-            </dd>
+            <dd className="statement">{transaction.description}</dd>
           </div>
         </dl>
+        <div className="sheet-category">
+          <span className="card-label" id="sheet-category-label">
+            Category
+          </span>
+          <div
+            className="chip-wrap"
+            role="radiogroup"
+            aria-labelledby="sheet-category-label"
+          >
+            {[...categoryOptions, "Income", "Transfer"].map((category) => (
+              <button
+                type="button"
+                role="radio"
+                key={category}
+                data-cat={categoryKey(category)}
+                aria-checked={current === category}
+                className={`chip chip-cat ${current === category ? "is-on" : ""}`}
+                onClick={() =>
+                  current !== category &&
+                  onUpdateCategory(transaction.id, category)
+                }
+              >
+                {category}
+              </button>
+            ))}
+          </div>
+          <p className="muted small">
+            Saved to your account straight away. Totals on Overview update too.
+          </p>
+        </div>
         {transaction.excluded && (
           <div className="excluded-note">
-            <RefreshCw size={17} />
+            <RefreshCw size={17} aria-hidden="true" />
             <p>
               This looks like an internal transfer, so it is excluded from
               spending totals.

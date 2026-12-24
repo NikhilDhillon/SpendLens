@@ -8,8 +8,9 @@ AI financial assistant.
 ## Included in the MVP
 
 - Responsive overview, transaction, account, assistant, and settings views
-- Platform-managed authentication in production and a local preview identity
-- Durable Cloudflare D1 storage with user-scoped records
+- Email and password accounts through Supabase Auth, with email confirmation and
+  password reset
+- Supabase Postgres storage with user-scoped records
 - Plaid Link, public-token exchange, encrypted access-token storage, and
   incremental `/transactions/sync`
 - A credential-free simulated connection flow for local development
@@ -26,11 +27,12 @@ Requirements: Node.js 22.13 or newer and pnpm 11.
 ```bash
 pnpm install
 cp .env.example .env.local
-pnpm dev
 ```
 
-Open `http://localhost:3000`. No external credentials are required for the
-default local demo. Select RBC or Scotiabank in the connection dialog to persist
+Set up Supabase as described below, then run `pnpm dev`.
+
+Open `http://localhost:3000` and create an account. No bank credentials are
+required for the default demo. Select RBC or Scotiabank in the connection dialog to persist
 a simulated account.
 
 To use Plaid Link, add Sandbox credentials and a random token-encryption key to
@@ -39,6 +41,66 @@ values must stay server-side and must never use a `NEXT_PUBLIC_` prefix.
 
 Plaid's standard Sandbox test credentials are entered inside Plaid Link; they
 are not stored in this repository.
+
+## Setting up Supabase
+
+1. Create a project at [supabase.com](https://supabase.com).
+2. In **SQL Editor**, run `supabase/migrations/20261223000000_initial.sql` once.
+3. From **Project Settings > API Keys**, copy the project URL and a **secret**
+   key (`sb_secret_...`) into `SUPABASE_URL` and `SUPABASE_SECRET_KEY` in
+   `.env.local`. Never use a `NEXT_PUBLIC_` prefix or commit them.
+4. In **Authentication > URL Configuration**, set the Site URL to the address
+   people will use, and allow these redirect URLs:
+   - `http://localhost:3000/auth/confirm**`
+   - `http://localhost:3100/auth/confirm**`
+   - `https://<your site>/auth/confirm**`
+
+Before other people sign up:
+
+- Connect an email provider under **Authentication > Emails > SMTP Settings**.
+  Supabase's built-in email is for testing and sends 2 emails an hour.
+- Turn on **IP address forwarding** in **Authentication > Rate Limits**. Without
+  it, all visitors share one limit on sign-in attempts.
+- Email links only work in the browser that asked for them. To let them work
+  anywhere, change the link in these email templates:
+  - Confirm sign up:
+    `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email`
+  - Reset password:
+    `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery`
+
+The app talks to Supabase over HTTPS because OpenAI Sites does not support raw
+Postgres connections.
+
+## Connecting real banks
+
+SpendLens uses simulated data until `PLAID_ENV` is `production`. In that mode it
+never shows demo data, and any demo accounts and leftover Sandbox connections
+for the signed-in user are removed.
+
+1. Create a Plaid account. The free Trial plan covers Canadian banks and allows
+   10 connections in total; removing one does not free its slot.
+2. In your host's secret settings, not in a file you commit, set:
+   - `PLAID_ENV=production`
+   - `PLAID_CLIENT_ID` and the **production** `PLAID_SECRET`
+   - `TOKEN_ENCRYPTION_KEY`, a random value of at least 24 characters, for
+     example from `openssl rand -base64 32`. Keep a copy: without it, saved
+     connections cannot be read and each bank has to be connected again.
+3. Deploy, open the app and choose **Connect**.
+
+**Before using real data:** anyone who can open the site can create an account,
+though each account only sees its own data. Turn off new sign-ups in Supabase if
+the site is only for you.
+
+Good to know:
+
+- Connected banks update when the app is opened, at most every six hours, or
+  with **Sync all**. There is no webhook, so nothing updates while it is closed.
+- Older history can take a few minutes to arrive after connecting.
+- Totals add balances together as they are, so USD accounts are not converted.
+- Ask SpendLens is only available in local development. Production builds hide it
+  and its AI switch, and `/api/ai/ask` returns 404 (see `lib/features.ts`).
+- In development with `AI_GATEWAY_API_KEY` set, Ask SpendLens can send balances
+  and transactions to the model unless the AI switch in Settings is off.
 
 ## Quality checks
 
@@ -53,13 +115,18 @@ tests.
 
 ## Data and security
 
-- Every API route derives the current user server-side.
-- Plaid access tokens are encrypted with AES-GCM before D1 storage.
+- Every finance API route derives the current user from their session,
+  server-side.
+- Supabase Auth handles passwords and sessions. Session cookies cannot be read by
+  scripts in the page, and signing out ends the session at Supabase.
+- Only the server can reach the tables. Row Level Security is on with no public
+  policies, so a publishable key gives no access to them.
+- Plaid access tokens are encrypted with AES-GCM before they are stored.
 - Synchronization cursors advance only after all transaction pages succeed.
 - AI tools receive scoped account and transaction data, never Plaid tokens or
   bank credentials.
 - The app is read-only: it cannot initiate payments or transfers.
-- Sandbox data is simulated and should not be treated as real financial data.
+- By default all data is simulated and should not be treated as real.
 
 See the [MVP development plan](./MVP_PLAN.md) for product scope, architecture,
 calculation rules, and production-readiness work.

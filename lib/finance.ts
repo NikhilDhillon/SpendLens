@@ -190,7 +190,7 @@ export function answerFinancialQuestion(
       : `There is not enough settled spending data for ${monthName}.`;
   }
 
-  return `In ${monthName}, you received ${formatCurrency(summary.income)}, spent ${formatCurrency(summary.spending)}, and kept ${formatCurrency(summary.net)}. Housing and groceries are the clearest opportunities to review.`;
+  return `In ${monthName}, you received ${formatCurrency(summary.income)}, spent ${formatCurrency(summary.spending)}, and kept ${formatCurrency(summary.net)}.`;
 }
 
 function previousMonthKey(month: string) {

@@ -1,99 +1,109 @@
-import { getDb } from "./index";
-import { accounts, plaidItems, transactions, users } from "./schema";
+import { getDb, run } from "./index";
 import { demoAccounts, demoTransactions } from "@/lib/demo-data";
 import type { SpendLensUser } from "@/lib/auth";
-import { eq } from "drizzle-orm";
+import { usesRealBanks } from "@/lib/bank-mode";
 
 const DEMO_ITEM_TD = "item-demo-td";
 const DEMO_ITEM_EQ = "item-demo-eq";
 
 export async function ensureUserSeeded(user: SpendLensUser) {
   const db = getDb();
-  await db
-    .insert(users)
-    .values({
-      id: user.id,
-      email: user.email,
-      displayName: user.displayName,
-    })
-    .onConflictDoUpdate({
-      target: users.id,
-      set: {
-        displayName: user.displayName,
-        updatedAt: new Date().toISOString(),
-      },
-    });
+  await run(
+    db
+      .from("profiles")
+      .upsert(
+        { id: user.id, display_name: user.displayName },
+        { onConflict: "id" },
+      ),
+  );
 
-  const existingTransactions = await db
-    .select({ id: transactions.id })
-    .from(transactions)
-    .where(eq(transactions.userId, user.id))
-    .limit(1);
-  if (existingTransactions.length > 0) return;
+  if (usesRealBanks()) {
+    // Demo rows must never sit beside real money. Their accounts and
+    // transactions go with them through the foreign keys.
+    await run(
+      db
+        .from("plaid_items")
+        .delete()
+        .eq("user_id", user.id)
+        .like("plaid_item_id", "item-demo-%"),
+    );
+    return;
+  }
+
+  const existing = await run(
+    db.from("transactions").select("id").eq("user_id", user.id).limit(1),
+  );
+  if (existing.length > 0) return;
 
   const now = new Date().toISOString();
-  await db
-    .insert(plaidItems)
-    .values([
-      {
-        id: `${user.id}:${DEMO_ITEM_TD}`,
-        userId: user.id,
-        plaidItemId: DEMO_ITEM_TD,
-        institutionId: "ins_43",
-        institutionName: "TD Canada Trust",
-        institutionShort: "TD",
-        status: "healthy",
-        lastSyncedAt: now,
-      },
-      {
-        id: `${user.id}:${DEMO_ITEM_EQ}`,
-        userId: user.id,
-        plaidItemId: DEMO_ITEM_EQ,
-        institutionId: "ins_demo_eq",
-        institutionName: "EQ Bank",
-        institutionShort: "EQ",
-        status: "healthy",
-        lastSyncedAt: now,
-      },
-    ])
-    .onConflictDoNothing();
-
-  await db
-    .insert(accounts)
-    .values(
+  const keepExisting = { onConflict: "id", ignoreDuplicates: true };
+  await run(
+    db.from("plaid_items").upsert(
+      [
+        {
+          id: `${user.id}:${DEMO_ITEM_TD}`,
+          user_id: user.id,
+          plaid_item_id: DEMO_ITEM_TD,
+          institution_id: "ins_43",
+          institution_name: "TD Canada Trust",
+          institution_short: "TD",
+          last_synced_at: now,
+        },
+        {
+          id: `${user.id}:${DEMO_ITEM_EQ}`,
+          user_id: user.id,
+          plaid_item_id: DEMO_ITEM_EQ,
+          institution_id: "ins_demo_eq",
+          institution_name: "EQ Bank",
+          institution_short: "EQ",
+          last_synced_at: now,
+        },
+      ],
+      keepExisting,
+    ),
+  );
+  await run(
+    db.from("accounts").upsert(
       demoAccounts.map((account) => ({
         id: `${user.id}:${account.id}`,
-        userId: user.id,
-        plaidItemId:
+        user_id: user.id,
+        plaid_item_id:
           account.institutionShort === "EQ"
             ? `${user.id}:${DEMO_ITEM_EQ}`
             : `${user.id}:${DEMO_ITEM_TD}`,
-        plaidAccountId: account.id,
-        institutionName: account.institution,
-        institutionShort: account.institutionShort,
+        plaid_account_id: account.id,
+        institution_name: account.institution,
+        institution_short: account.institutionShort,
         name: account.name,
         mask: account.mask,
         type: account.type,
         balance: account.balance,
-        available: account.available,
+        available: account.available ?? null,
         currency: account.currency,
         color: account.color,
-        lastSyncedAt: now,
+        last_synced_at: now,
       })),
-    )
-    .onConflictDoNothing();
-
-  const seededTransactions = demoTransactions.map((transaction) => ({
-    ...transaction,
-    id: `${user.id}:${transaction.id}`,
-    accountId: `${user.id}:${transaction.accountId}`,
-    userId: user.id,
-    plaidTransactionId: transaction.id,
-  }));
-  for (let index = 0; index < seededTransactions.length; index += 5) {
-    await db
-      .insert(transactions)
-      .values(seededTransactions.slice(index, index + 5))
-      .onConflictDoNothing();
-  }
+      keepExisting,
+    ),
+  );
+  await run(
+    db.from("transactions").upsert(
+      demoTransactions.map((transaction) => ({
+        id: `${user.id}:${transaction.id}`,
+        user_id: user.id,
+        account_id: `${user.id}:${transaction.accountId}`,
+        plaid_transaction_id: transaction.id,
+        date: transaction.date,
+        merchant: transaction.merchant,
+        description: transaction.description,
+        category: transaction.category,
+        amount: transaction.amount,
+        status: transaction.status,
+        excluded: transaction.excluded ?? false,
+        logo_text: transaction.logoText,
+        logo_color: transaction.logoColor,
+      })),
+      keepExisting,
+    ),
+  );
 }

@@ -1,8 +1,5 @@
-import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { ensureSchema } from "@/db/ensure-schema";
-import { getDb } from "@/db";
-import { categoryOverrides, transactions } from "@/db/schema";
+import { getDb, run } from "@/db";
 import { requireApiUser } from "@/lib/auth";
 
 const payloadSchema = z.object({
@@ -14,55 +11,16 @@ export async function POST(request: Request) {
   try {
     const user = await requireApiUser();
     const payload = payloadSchema.parse(await request.json());
-    await ensureSchema();
-    const db = getDb();
-    const [transaction] = await db
-      .select()
-      .from(transactions)
-      .where(
-        and(
-          eq(transactions.id, payload.transactionId),
-          eq(transactions.userId, user.id),
-        ),
-      )
-      .limit(1);
-
-    if (!transaction) {
+    const found = await run(
+      getDb().rpc("set_transaction_category", {
+        p_user_id: user.id,
+        p_transaction_id: payload.transactionId,
+        p_category: payload.category,
+      }),
+    );
+    if (!found) {
       return Response.json({ error: "Transaction not found" }, { status: 404 });
     }
-
-    const now = new Date().toISOString();
-    await db.batch([
-      db
-        .insert(categoryOverrides)
-        .values({
-          id: `${user.id}:${payload.transactionId}`,
-          userId: user.id,
-          transactionId: payload.transactionId,
-          originalCategory: transaction.category,
-          selectedCategory: payload.category,
-          updatedAt: now,
-        })
-        .onConflictDoUpdate({
-          target: [
-            categoryOverrides.userId,
-            categoryOverrides.transactionId,
-          ],
-          set: {
-            selectedCategory: payload.category,
-            updatedAt: now,
-          },
-        }),
-      db
-        .update(transactions)
-        .set({ category: payload.category, updatedAt: now })
-        .where(
-          and(
-            eq(transactions.id, payload.transactionId),
-            eq(transactions.userId, user.id),
-          ),
-        ),
-    ]);
 
     return Response.json({ ok: true });
   } catch (error) {

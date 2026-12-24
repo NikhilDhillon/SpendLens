@@ -1,11 +1,10 @@
 import { env } from "cloudflare:workers";
-import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
-import { ensureSchema } from "@/db/ensure-schema";
-import { getDb } from "@/db";
+import { getDb, listTransactions, run } from "@/db";
 import { ensureUserSeeded } from "@/db/seed";
-import { accounts, aiUsage, transactions } from "@/db/schema";
+import type { Row } from "@/db/types";
 import { requireApiUser } from "@/lib/auth";
+import { ASK_ENABLED } from "@/lib/features";
 import {
   createSpendLensAgent,
   formatAgentFallback,
@@ -19,39 +18,29 @@ const bodySchema = z.object({
 });
 
 export async function POST(request: Request) {
+  if (!ASK_ENABLED) {
+    return Response.json({ error: "Not found" }, { status: 404 });
+  }
   try {
     const user = await requireApiUser();
     const body = bodySchema.parse(await request.json());
-    await ensureSchema();
     await ensureUserSeeded(user);
     const db = getDb();
-    const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-    const usage = await env.DB.prepare(
-      "SELECT COUNT(*) AS count FROM ai_usage WHERE user_id = ? AND created_at >= ?",
-    )
-      .bind(user.id, since)
-      .first<{ count: number }>();
-    if ((usage?.count ?? 0) >= 30) {
-      return Response.json(
-        { error: "Daily AI question limit reached" },
-        { status: 429 },
-      );
-    }
-
-    const [accountRows, transactionRows] = await Promise.all([
-      db.select().from(accounts).where(eq(accounts.userId, user.id)),
-      db
-        .select()
-        .from(transactions)
-        .where(eq(transactions.userId, user.id))
-        .orderBy(desc(transactions.date)),
+    const [accountRows, transactionRows, profile] = await Promise.all([
+      run(db.from("accounts").select().eq("user_id", user.id).order("id")),
+      listTransactions(user.id),
+      run(
+        db.from("profiles").select("ai_enabled").eq("id", user.id).single(),
+      ),
     ]);
     const financialData = {
       accounts: accountRows.map(toAccount),
       transactions: transactionRows.map(toTransaction),
     };
 
-    if (!env.AI_GATEWAY_API_KEY) {
+    // The user's AI switch: unless it is on, nothing may reach the model.
+    const aiEnabled = profile.ai_enabled === true;
+    if (!aiEnabled || !env.AI_GATEWAY_API_KEY) {
       return Response.json({
         answer: formatAgentFallback(
           body.question,
@@ -62,6 +51,22 @@ export async function POST(request: Request) {
       });
     }
 
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const recent = await run(
+      db
+        .from("ai_usage")
+        .select("id")
+        .eq("user_id", user.id)
+        .gte("created_at", since)
+        .limit(30),
+    );
+    if (recent.length >= 30) {
+      return Response.json(
+        { error: "Daily AI question limit reached" },
+        { status: 429 },
+      );
+    }
+
     const agent = createSpendLensAgent({
       apiKey: env.AI_GATEWAY_API_KEY,
       ...financialData,
@@ -69,15 +74,16 @@ export async function POST(request: Request) {
     const result = await agent.generate({
       prompt: `Selected reporting month: ${body.month}\nUser question: ${body.question}`,
     });
-    await db.insert(aiUsage).values({
-      id: crypto.randomUUID(),
-      userId: user.id,
-      feature: "ask-spendlens",
-      model: SPENDLENS_MODEL,
-      inputTokens: result.usage.inputTokens ?? 0,
-      outputTokens: result.usage.outputTokens ?? 0,
-      status: "succeeded",
-    });
+    await run(
+      db.from("ai_usage").insert({
+        user_id: user.id,
+        feature: "ask-spendlens",
+        model: SPENDLENS_MODEL,
+        input_tokens: result.usage.inputTokens ?? 0,
+        output_tokens: result.usage.outputTokens ?? 0,
+        status: "succeeded",
+      }),
+    );
     return Response.json({ answer: result.text, mode: "ai" });
   } catch (error) {
     if (error instanceof Response) return error;
@@ -91,11 +97,11 @@ export async function POST(request: Request) {
   }
 }
 
-function toAccount(account: typeof accounts.$inferSelect): Account {
+function toAccount(account: Row<"accounts">): Account {
   return {
     id: account.id,
-    institution: account.institutionName,
-    institutionShort: account.institutionShort,
+    institution: account.institution_name,
+    institutionShort: account.institution_short,
     name: account.name,
     mask: account.mask,
     type: account.type as Account["type"],
@@ -103,16 +109,16 @@ function toAccount(account: typeof accounts.$inferSelect): Account {
     available: account.available ?? undefined,
     currency: account.currency as Account["currency"],
     color: account.color,
-    lastSynced: account.lastSyncedAt ?? "Not yet",
+    lastSynced: account.last_synced_at ?? "Not yet",
   };
 }
 
 function toTransaction(
-  transaction: typeof transactions.$inferSelect,
+  transaction: Row<"transactions">,
 ): Transaction {
   return {
     id: transaction.id,
-    accountId: transaction.accountId,
+    accountId: transaction.account_id,
     date: transaction.date,
     merchant: transaction.merchant,
     description: transaction.description,
@@ -120,7 +126,7 @@ function toTransaction(
     amount: transaction.amount,
     status: transaction.status as Transaction["status"],
     excluded: transaction.excluded,
-    logoText: transaction.logoText,
-    logoColor: transaction.logoColor,
+    logoText: transaction.logo_text,
+    logoColor: transaction.logo_color,
   };
 }

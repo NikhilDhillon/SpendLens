@@ -1,15 +1,21 @@
+import { redirect } from "next/navigation";
 import { SpendLensApp } from "./spendlens-app";
-import { requireChatGPTUser } from "./chatgpt-auth";
+import { missingSupabaseSettings } from "@/db";
 import { getSpendLensUser } from "@/lib/auth";
+import { usesRealBanks } from "@/lib/bank-mode";
 
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
+  if (missingSupabaseSettings().length > 0) redirect("/sign-in");
   const user = await getSpendLensUser();
-  if (user) {
-    return <SpendLensApp initialDisplayName={user.displayName} />;
-  }
-
-  const authenticatedUser = await requireChatGPTUser("/");
-  return <SpendLensApp initialDisplayName={authenticatedUser.displayName} />;
+  if (!user) redirect("/sign-in");
+  return (
+    <SpendLensApp
+      initialDisplayName={user.displayName}
+      email={user.email}
+      realBanks={usesRealBanks()}
+      currentMonth={new Date().toISOString().slice(0, 7)}
+    />
+  );
 }

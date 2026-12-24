@@ -1,38 +1,36 @@
-import { desc, eq } from "drizzle-orm";
-import { ensureSchema } from "@/db/ensure-schema";
-import { getDb } from "@/db";
+import { getDb, listTransactions, run } from "@/db";
 import { ensureUserSeeded } from "@/db/seed";
-import { accounts, plaidItems, transactions, users } from "@/db/schema";
 import { requireApiUser } from "@/lib/auth";
 
 export async function GET() {
   try {
     const user = await requireApiUser();
-    await ensureSchema();
     await ensureUserSeeded(user);
     const db = getDb();
 
-    const [accountRows, transactionRows, itemRows, userRows] = await Promise.all([
-      db.select().from(accounts).where(eq(accounts.userId, user.id)),
-      db
-        .select()
-        .from(transactions)
-        .where(eq(transactions.userId, user.id))
-        .orderBy(desc(transactions.date)),
-      db.select().from(plaidItems).where(eq(plaidItems.userId, user.id)),
-      db.select().from(users).where(eq(users.id, user.id)).limit(1),
+    const [accountRows, transactionRows, itemRows, profile] = await Promise.all([
+      run(db.from("accounts").select().eq("user_id", user.id).order("id")),
+      listTransactions(user.id),
+      run(db.from("plaid_items").select().eq("user_id", user.id).order("id")),
+      run(db.from("profiles").select().eq("id", user.id).single()),
     ]);
+
+    const reconnectItems = new Set(
+      itemRows
+        .filter((item) => item.status === "reconnect")
+        .map((item) => item.id),
+    );
 
     return Response.json({
       user: {
-        displayName: userRows[0]?.displayName ?? user.displayName,
+        displayName: profile.display_name,
         email: user.email,
-        aiEnabled: userRows[0]?.aiEnabled ?? true,
+        aiEnabled: profile.ai_enabled,
       },
       accounts: accountRows.map((account) => ({
         id: account.id,
-        institution: account.institutionName,
-        institutionShort: account.institutionShort,
+        institution: account.institution_name,
+        institutionShort: account.institution_short,
         name: account.name,
         mask: account.mask,
         type: account.type,
@@ -40,11 +38,12 @@ export async function GET() {
         available: account.available ?? undefined,
         currency: account.currency,
         color: account.color,
-        lastSynced: relativeTime(account.lastSyncedAt),
+        lastSynced: relativeTime(account.last_synced_at),
+        needsReconnect: reconnectItems.has(account.plaid_item_id),
       })),
       transactions: transactionRows.map((transaction) => ({
         id: transaction.id,
-        accountId: transaction.accountId,
+        accountId: transaction.account_id,
         date: transaction.date,
         merchant: transaction.merchant,
         description: transaction.description,
@@ -52,14 +51,14 @@ export async function GET() {
         amount: transaction.amount,
         status: transaction.status,
         excluded: transaction.excluded,
-        logoText: transaction.logoText,
-        logoColor: transaction.logoColor,
+        logoText: transaction.logo_text,
+        logoColor: transaction.logo_color,
       })),
       connections: itemRows.map((item) => ({
         id: item.id,
-        institution: item.institutionName,
+        institution: item.institution_name,
         status: item.status,
-        lastSyncedAt: item.lastSyncedAt,
+        lastSyncedAt: item.last_synced_at,
       })),
     });
   } catch (error) {
@@ -79,5 +78,7 @@ function relativeTime(value: string | null) {
   );
   if (elapsedMinutes < 1) return "Just now";
   if (elapsedMinutes < 60) return `${elapsedMinutes} minutes ago`;
-  return `${Math.floor(elapsedMinutes / 60)} hours ago`;
+  const hours = Math.floor(elapsedMinutes / 60);
+  if (hours < 48) return `${hours} ${hours === 1 ? "hour" : "hours"} ago`;
+  return `${Math.floor(hours / 24)} days ago`;
 }

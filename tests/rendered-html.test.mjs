@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import test from "node:test";
 
 const projectRoot = new URL("../", import.meta.url);
@@ -40,6 +40,49 @@ test("keeps financial credentials out of browser code", async () => {
   assert.doesNotMatch(dashboard, /user_good|pass_good/);
 });
 
+test("keeps accounts and data behind Supabase sign-in", async () => {
+  const [page, auth, authClient, signOut, db, schema, dashboard] =
+    await Promise.all([
+      readProjectFile("app/page.tsx"),
+      readProjectFile("lib/auth.ts"),
+      readProjectFile("lib/supabase-auth.ts"),
+      readProjectFile("app/api/auth/sign-out/route.ts"),
+      readProjectFile("db/index.ts"),
+      readProjectFile("supabase/migrations/20261223000000_initial.sql"),
+      readProjectFile("app/spendlens-app.tsx"),
+    ]);
+
+  assert.match(page, /if \(!user\) redirect\("\/sign-in"\)/);
+  // Nobody is signed in by default, or by a header a visitor could send.
+  assert.doesNotMatch(auth, /demo@|NODE_ENV|oai-authenticated/);
+  assert.match(auth, /auth\.getUser\(\)/);
+  assert.match(authClient, /httpOnly: true/);
+  assert.match(signOut, /auth\.signOut/);
+  assert.match(db, /env\.SUPABASE_SECRET_KEY/);
+  assert.match(dashboard, /fetch\("\/api\/auth\/sign-out"/);
+
+  const tables = [...schema.matchAll(/create table public\.(\w+)/g)];
+  assert.ok(tables.length > 0);
+  for (const [, table] of tables) {
+    assert.ok(
+      schema.includes(`alter table public.${table} enable row level security`),
+      `${table} needs Row Level Security`,
+    );
+  }
+  assert.doesNotMatch(schema, /create policy|to (anon|authenticated)/);
+});
+
+test("keeps the Supabase secret key out of browser code", async () => {
+  const dist = new URL("dist/client/", projectRoot);
+  const files = (await readdir(dist, { recursive: true })).filter((file) =>
+    file.endsWith(".js"),
+  );
+  for (const file of files) {
+    const code = await readFile(new URL(file, dist), "utf8");
+    assert.doesNotMatch(code, /SUPABASE_SECRET_KEY|sb_secret_/, file);
+  }
+});
+
 test("shows every spending category and groups unknown expenses as Misc", async () => {
   const [dashboard, finance, plaid, demoData] = await Promise.all([
     readProjectFile("app/spendlens-app.tsx"),
@@ -76,12 +119,74 @@ test("implements secure Plaid and constrained AI server flows", async () => {
   assert.match(exchangeRoute, /encryptToken/);
   assert.match(syncService, /transactionsSync/);
   assert.match(syncService, /next_cursor/);
+  assert.match(syncService, /rpc\("save_plaid_sync"/);
   assert.match(tokenCrypto, /AES-GCM/);
   assert.match(agent, /ToolLoopAgent/);
   assert.match(agent, /getMonthlySummary/);
   assert.match(agent, /findTransactions/);
   assert.match(aiRoute, /requireApiUser/);
   assert.doesNotMatch(agent, /accessTokenEncrypted|PLAID_SECRET/);
+});
+
+test("saves the AI switch and checks it before calling the model", async () => {
+  const [dashboard, settingsRoute, aiRoute] = await Promise.all([
+    readProjectFile("app/spendlens-app.tsx"),
+    readProjectFile("app/api/settings/route.ts"),
+    readProjectFile("app/api/ai/ask/route.ts"),
+  ]);
+
+  assert.match(dashboard, /fetch\("\/api\/settings"/);
+  assert.match(settingsRoute, /requireApiUser/);
+  assert.match(settingsRoute, /\.eq\("id", user\.id\)/);
+  const gate = aiRoute.indexOf("if (!aiEnabled ||");
+  assert.ok(gate > 0);
+  assert.ok(gate < aiRoute.indexOf("createSpendLensAgent({"));
+});
+
+test("keeps Ask SpendLens out of the production build", async () => {
+  const dist = new URL("dist/client/", projectRoot);
+  const files = (await readdir(dist, { recursive: true })).filter((file) =>
+    file.endsWith(".js"),
+  );
+  const bundle = (
+    await Promise.all(files.map((file) => readFile(new URL(file, dist), "utf8")))
+  ).join("\n");
+
+  assert.match(bundle, /Where your money went/);
+  assert.doesNotMatch(
+    bundle,
+    /Ask SpendLens|Ask anything about your money|Ask your money a question|AI-powered insights|\/api\/ai\/ask/,
+  );
+
+  const aiRoute = await readProjectFile("app/api/ai/ask/route.ts");
+  const gate = aiRoute.indexOf("if (!ASK_ENABLED)");
+  assert.ok(gate > 0);
+  assert.ok(gate < aiRoute.indexOf("await requireApiUser()"));
+});
+
+test("keeps demo data and real banks apart", async () => {
+  const [bankMode, plaid, seed, demoConnect, exchange, dashboard] =
+    await Promise.all([
+      readProjectFile("lib/bank-mode.ts"),
+      readProjectFile("lib/plaid.ts"),
+      readProjectFile("db/seed.ts"),
+      readProjectFile("app/api/plaid/demo-connect/route.ts"),
+      readProjectFile("app/api/plaid/exchange/route.ts"),
+      readProjectFile("app/spendlens-app.tsx"),
+    ]);
+
+  assert.match(bankMode, /\|\| "sandbox"/);
+  assert.match(plaid, /PlaidEnvironments\[plaidEnvironment\(\)\]/);
+  assert.ok(
+    seed.indexOf("if (usesRealBanks())") < seed.indexOf("demoAccounts.map"),
+  );
+  assert.match(demoConnect, /if \(usesRealBanks\(\)\)/);
+  assert.match(dashboard, /realBanks \? \[\] : demoAccounts/);
+  // The connection is saved before the first import, which can fail.
+  assert.ok(
+    exchange.indexOf('from("plaid_items").insert(') <
+      exchange.indexOf("await syncPlaidItem("),
+  );
 });
 
 test("ships a complete social sharing card", async () => {
