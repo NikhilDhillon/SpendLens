@@ -16,4 +16,20 @@ create table public.profiles (
   updated_at timestamptz not null default now()
 );
 
+create table public.plaid_items (
+  id text primary key,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  plaid_item_id text not null,
+  institution_id text,
+  institution_name text not null,
+  institution_short text not null,
+  access_token_encrypted text,
+  sync_cursor text,
+  status text not null default 'healthy',
+  last_synced_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (user_id, plaid_item_id)
+);
+
 commit;
