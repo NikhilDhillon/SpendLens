@@ -897,6 +897,157 @@ function SpendLensShell({
 
 /* ---------- navigation ---------- */
 
+function MonthPicker({
+  month,
+  options,
+  onChange,
+}: {
+  month: string;
+  /** Selectable months as YYYY-MM, newest first. */
+  options: string[];
+  onChange: (value: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [year, setYear] = useState(month.slice(0, 4));
+  const pickerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const selectedRef = useRef<HTMLButtonElement>(null);
+
+  const index = options.indexOf(month);
+  const older = options[index + 1];
+  const newer = index > 0 ? options[index - 1] : undefined;
+  const years = [...new Set(options.map((option) => option.slice(0, 4)))];
+  const yearIndex = years.indexOf(year);
+  const olderYear = years[yearIndex + 1];
+  const newerYear = yearIndex > 0 ? years[yearIndex - 1] : undefined;
+
+  useEffect(() => {
+    if (!open) return;
+    selectedRef.current?.focus();
+    function onPointer(event: PointerEvent) {
+      if (!pickerRef.current?.contains(event.target as Node)) setOpen(false);
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      triggerRef.current?.focus();
+    }
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  function step(value: string | undefined) {
+    if (!value) return;
+    setOpen(false);
+    onChange(value);
+  }
+
+  return (
+    <div
+      className="month-picker"
+      ref={pickerRef}
+      onBlur={(event) => {
+        // Tabbing out closes it; a null target is a click, handled above.
+        if (
+          event.relatedTarget &&
+          !event.currentTarget.contains(event.relatedTarget)
+        ) {
+          setOpen(false);
+        }
+      }}
+    >
+      <div className="month-stepper" role="group" aria-label="Reporting month">
+        <button
+          type="button"
+          aria-label={older ? `Show ${monthLabel(older)}` : "No earlier month"}
+          disabled={!older}
+          onClick={() => step(older)}
+        >
+          <ChevronLeft size={17} />
+        </button>
+        <button
+          type="button"
+          className="month-trigger"
+          ref={triggerRef}
+          title="Choose a month"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={() => {
+            setYear(month.slice(0, 4));
+            setOpen(!open);
+          }}
+        >
+          <span aria-live="polite">
+            <span className="month-long">{monthName(month)}</span>
+            <span className="month-short">{monthName(month).slice(0, 3)}</span>
+          </span>
+        </button>
+        <button
+          type="button"
+          aria-label={newer ? `Show ${monthLabel(newer)}` : "No later month"}
+          disabled={!newer}
+          onClick={() => step(newer)}
+        >
+          <ChevronRight size={17} />
+        </button>
+      </div>
+      {open && (
+        <div className="month-popover" role="dialog" aria-label="Choose a month">
+          <div className="month-popover-head">
+            <button
+              type="button"
+              aria-label={olderYear ? `Show ${olderYear}` : "No earlier year"}
+              disabled={!olderYear}
+              onClick={() => olderYear && setYear(olderYear)}
+            >
+              <ChevronLeft size={17} />
+            </button>
+            <strong aria-live="polite">{year}</strong>
+            <button
+              type="button"
+              aria-label={newerYear ? `Show ${newerYear}` : "No later year"}
+              disabled={!newerYear}
+              onClick={() => newerYear && setYear(newerYear)}
+            >
+              <ChevronRight size={17} />
+            </button>
+          </div>
+          <div className="month-grid">
+            {Array.from({ length: 12 }, (_, position) => {
+              const value = `${year}-${String(position + 1).padStart(2, "0")}`;
+              const available = options.includes(value);
+              return (
+                <button
+                  type="button"
+                  key={value}
+                  ref={value === month ? selectedRef : undefined}
+                  aria-label={
+                    available
+                      ? monthLabel(value)
+                      : `${monthLabel(value)}, no activity`
+                  }
+                  aria-pressed={value === month}
+                  disabled={!available}
+                  onClick={() => {
+                    step(value);
+                    triggerRef.current?.focus();
+                  }}
+                >
+                  {monthName(value).slice(0, 3)}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Sidebar({
   activeView,
   onNavigate,
