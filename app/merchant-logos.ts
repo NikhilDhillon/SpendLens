@@ -52,6 +52,7 @@ export const merchantBrands: MerchantBrand[] = [
   { slug: "discord", name: "Discord", color: "#5865F2", pattern: /discord/i },
   { slug: "claude", name: "Claude", color: "#D97757", pattern: /claude\.ai|\bclaude\b/i },
   { slug: "anthropic", name: "Anthropic", color: "#191919", pattern: /anthropic/i },
+  { slug: "starbucks", name: "Starbucks", color: "#006241", pattern: /starbucks/i },
 ];
 
 const cache = new Map<string, MerchantBrand | null>();
