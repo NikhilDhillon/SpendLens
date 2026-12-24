@@ -272,3 +272,42 @@ h1, h2, h3, p { margin: 0; }
 
 .spin { animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---------- badges, chips, pills ---------- */
+
+.badge {
+  display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px;
+  border-radius: var(--r-pill); font-size: 12.5px; font-weight: 700;
+  background: var(--sunk); color: var(--ink-2);
+}
+.badge-plum { background: var(--plum-soft); color: var(--plum-soft-ink); }
+.badge-good { background: var(--good-soft); color: var(--good); }
+.badge-warn { background: var(--warn-soft); color: var(--warn); }
+
+.cat-pill {
+  display: inline-flex; align-items: center; height: 22px; padding: 0 9px;
+  border-radius: var(--r-pill); font-size: 12px; font-weight: 700; white-space: nowrap;
+  background: var(--cat-bg); color: var(--cat-fg);
+}
+.cat-pill.is-pending { background: var(--warn-soft); color: var(--warn); }
+
+.chip {
+  display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px;
+  border-radius: var(--r-pill); border: 0; font-size: 14px; font-weight: 700; white-space: nowrap;
+  background: var(--surface); color: var(--ink-2); box-shadow: inset 0 0 0 1.5px var(--line);
+  transition: background var(--t-fast), color var(--t-fast), box-shadow var(--t-fast), transform var(--t-fast);
+}
+.chip:hover:not(:disabled) { box-shadow: inset 0 0 0 1.5px var(--line-2); color: var(--ink); }
+.chip:active:not(:disabled) { transform: scale(0.97); }
+.chip:disabled { opacity: 0.55; }
+.chip-cat { background: var(--cat-bg); color: var(--cat-fg); box-shadow: none; }
+.chip-cat:hover:not(:disabled) { box-shadow: inset 0 0 0 2px var(--cat-fg); color: var(--cat-fg); }
+.chip.is-on, .chip.is-on:hover:not(:disabled) { background: var(--ink); color: var(--bg); box-shadow: none; }
+.chip-cat.is-on, .chip-cat.is-on:hover:not(:disabled) { background: var(--cat-fg); color: var(--cat-bg); box-shadow: none; }
+
+.chip-stat {
+  display: inline-flex; align-items: center; gap: 4px; align-self: flex-start;
+  height: 30px; padding: 0 12px; border-radius: var(--r-pill); font-size: 14px; font-weight: 700;
+}
+.chip-stat.is-good { background: var(--good-soft); color: var(--good); }
+.chip-stat.is-warn { background: var(--warn-soft); color: var(--warn); }
