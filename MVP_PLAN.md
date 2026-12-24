@@ -54,9 +54,9 @@ activities.
 | --- | --- |
 | Web application | Next.js and TypeScript |
 | Styling | Responsive CSS design system |
-| Database | Cloudflare D1 |
-| Data access | Drizzle ORM |
-| Authentication | Platform-managed Sign in with ChatGPT |
+| Database | Supabase Postgres |
+| Data access | Supabase server client |
+| Authentication | Supabase Auth with email and password |
 | Bank data | Plaid Node SDK and Plaid Link |
 | AI integration | Vercel AI SDK with a server-side model provider |
 | Validation | Zod |
@@ -76,7 +76,7 @@ flowchart LR
     Web --> Auth["Authentication"]
     Web --> API["Authenticated server routes"]
     API --> Plaid["Plaid Sandbox"]
-    API --> DB["Cloudflare D1"]
+    API --> DB["Supabase Postgres"]
     Plaid --> Webhook["Plaid webhook endpoint"]
     Webhook --> Sync["Transaction sync service"]
     Sync --> DB
