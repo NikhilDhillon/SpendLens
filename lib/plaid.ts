@@ -9,6 +9,8 @@ import {
   type LinkTokenCreateRequest,
   type Transaction as PlaidTransaction,
 } from "plaid";
+import type { SyncedTransaction } from "@/db/types";
+import { plaidEnvironment } from "@/lib/bank-mode";
 
 export function hasPlaidKeys() {
   return Boolean(env.PLAID_CLIENT_ID && env.PLAID_SECRET);
@@ -76,7 +78,7 @@ export function getPlaidClient() {
 
   return new PlaidApi(
     new Configuration({
-      basePath: PlaidEnvironments.sandbox,
+      basePath: PlaidEnvironments[plaidEnvironment()],
       baseOptions: {
         headers: {
           "PLAID-CLIENT-ID": env.PLAID_CLIENT_ID,
