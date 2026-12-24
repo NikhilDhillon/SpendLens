@@ -210,4 +210,13 @@ grant select, insert, update, delete on
   public.category_overrides, public.ai_usage
 to service_role;
 
+revoke all on function
+  public.save_plaid_sync(uuid, text, jsonb, text[], text),
+  public.set_transaction_category(uuid, text, text)
+from public, anon, authenticated;
+grant execute on function
+  public.save_plaid_sync(uuid, text, jsonb, text[], text),
+  public.set_transaction_category(uuid, text, text)
+to service_role;
+
 commit;
