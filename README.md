@@ -115,13 +115,18 @@ tests.
 
 ## Data and security
 
-- Every API route derives the current user server-side.
-- Plaid access tokens are encrypted with AES-GCM before D1 storage.
+- Every finance API route derives the current user from their session,
+  server-side.
+- Supabase Auth handles passwords and sessions. Session cookies cannot be read by
+  scripts in the page, and signing out ends the session at Supabase.
+- Only the server can reach the tables. Row Level Security is on with no public
+  policies, so a publishable key gives no access to them.
+- Plaid access tokens are encrypted with AES-GCM before they are stored.
 - Synchronization cursors advance only after all transaction pages succeed.
 - AI tools receive scoped account and transaction data, never Plaid tokens or
   bank credentials.
 - The app is read-only: it cannot initiate payments or transfers.
-- Sandbox data is simulated and should not be treated as real financial data.
+- By default all data is simulated and should not be treated as real.
 
 See the [MVP development plan](./MVP_PLAN.md) for product scope, architecture,
 calculation rules, and production-readiness work.
