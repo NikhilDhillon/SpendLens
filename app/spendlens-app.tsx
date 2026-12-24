@@ -75,22 +75,50 @@ import { ASK_ENABLED } from "@/lib/features";
 import type { Account, AccountType, Transaction } from "@/lib/types";
 
 type View = "overview" | "transactions" | "accounts" | "ask" | "settings";
+type Theme = "light" | "dark" | "system";
 
-const navItems: Array<{
+type NavItem = {
   id: View;
   label: string;
-  icon: typeof LayoutDashboard;
-}> = [
-  { id: "overview", label: "Overview", icon: LayoutDashboard },
-  { id: "transactions", label: "Transactions", icon: WalletCards },
-  { id: "accounts", label: "Accounts", icon: Landmark },
-  { id: "ask", label: "Ask SpendLens", icon: Sparkles },
+  short: string;
+  icon: typeof ChartColumn;
+};
+
+const navItems: NavItem[] = [
+  { id: "overview", label: "Overview", short: "Overview", icon: ChartColumn },
+  {
+    id: "transactions",
+    label: "Transactions",
+    short: "Spending",
+    icon: ReceiptText,
+  },
+  { id: "accounts", label: "Accounts", short: "Accounts", icon: Landmark },
+  ...(ASK_ENABLED
+    ? [
+        {
+          id: "ask",
+          label: "Ask SpendLens",
+          short: "Ask",
+          icon: Sparkles,
+        } satisfies NavItem,
+      ]
+    : []),
 ];
 
-const monthOptions = ["2026-07", "2026-06"];
 const categoryOptions = Object.keys(categoryColors).filter(
   (category) => category !== "Income" && category !== "Transfer",
 );
+const THEME_KEY = "spendlens-theme";
+
+const accountTypeLabels: Record<AccountType, string> = {
+  chequing: "Chequing",
+  savings: "Savings",
+  credit: "Credit card",
+  loan: "Loan",
+};
+
+/** False while SpendLens runs on simulated Sandbox data. */
+const RealBanksContext = createContext(false);
 
 export function SpendLensApp({
   initialDisplayName = "Nikhil",
