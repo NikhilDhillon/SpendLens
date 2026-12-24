@@ -1732,7 +1732,7 @@ function TransactionList({
   detailed?: boolean;
 }) {
   return (
-    <div className={`transaction-list ${detailed ? "transaction-list-detailed" : ""}`}>
+    <div className={`transaction-list ${detailed ? "is-detailed" : ""}`}>
       {transactions.map((transaction) => {
         const account = accounts.find(
           (item) => item.id === transaction.accountId,
@@ -1742,61 +1742,50 @@ function TransactionList({
           transaction.category;
         return (
           <button
+            type="button"
             className="transaction-row"
             key={transaction.id}
             onClick={() => onSelect(transaction)}
           >
-            <span
-              className="merchant-logo"
-              style={{ backgroundColor: transaction.logoColor }}
-            >
-              {transaction.logoText}
-            </span>
+            <MerchantLogo transaction={transaction} />
             <span className="transaction-main">
               <strong>{transaction.merchant}</strong>
-              <small>
-                {transaction.status === "pending" && (
-                  <span className="pending-pill">Pending</span>
-                )}
-                {!detailed && categoryLabel}
-              </small>
-            </span>
-            {detailed && (
-              <>
-                <span className="transaction-account">
-                  {account?.name}
-                  <small>••{account?.mask}</small>
-                </span>
-                <span className="transaction-category">
-                  <i
-                    style={{
-                      background:
-                        categoryColors[categoryLabel] ?? "#8a928d",
-                    }}
-                  />
+              <span className="transaction-sub">
+                <span
+                  className={`cat-pill ${transaction.status === "pending" ? "is-pending" : ""}`}
+                  data-cat={categoryKey(transaction.category)}
+                >
+                  {transaction.status === "pending" && "Pending · "}
                   {categoryLabel}
                 </span>
-              </>
-            )}
-            <span className="transaction-date">
-              {new Intl.DateTimeFormat("en-CA", {
-                month: "short",
-                day: "numeric",
-                timeZone: "UTC",
-              }).format(new Date(`${transaction.date}T12:00:00Z`))}
+                {transaction.excluded && (
+                  <span className="muted small">Not counted</span>
+                )}
+                {!detailed && (
+                  <span className="muted small">{shortDate(transaction.date)}</span>
+                )}
+              </span>
             </span>
+            {detailed && (
+              <span className="transaction-account">
+                {account?.name}
+                <small>••{account?.mask}</small>
+              </span>
+            )}
             <span
-              className={`transaction-amount ${transaction.amount > 0 ? "amount-positive" : ""}`}
+              className={`transaction-amount num ${transaction.amount > 0 ? "amount-positive" : ""}`}
             >
               {formatCurrency(transaction.amount, { showSign: true })}
             </span>
-            <ChevronRight className="transaction-chevron" size={15} />
+            <ChevronRight className="transaction-chevron" size={16} aria-hidden="true" />
           </button>
         );
       })}
     </div>
   );
 }
+
+/* ---------- accounts ---------- */
 
 function AccountsView({
   accounts,
