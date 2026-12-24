@@ -1198,69 +1198,32 @@ function TopNav({
   );
 }
 
-function Topbar({
-  month,
-  onMonthChange,
-  searchTerm,
-  onSearchChange,
-  showSearch,
-  onConnect,
-  onMenu,
+function TabBar({
+  activeView,
+  onNavigate,
 }: {
-  month: string;
-  onMonthChange: (value: string) => void;
-  searchTerm: string;
-  onSearchChange: (value: string) => void;
-  showSearch: boolean;
-  onConnect: () => void;
-  onMenu: () => void;
+  activeView: View;
+  onNavigate: (view: View) => void;
 }) {
   return (
-    <header className="topbar">
-      <div className="topbar-left">
-        <button className="mobile-menu" aria-label="Open menu" onClick={onMenu}>
-          <Menu size={21} />
-        </button>
-        {showSearch && (
-          <label className="global-search">
-            <Search size={18} />
-            <input
-              aria-label="Search transactions"
-              value={searchTerm}
-              onChange={(event) => onSearchChange(event.target.value)}
-              placeholder="Search transactions"
-            />
-            <span className="search-shortcut">⌘ K</span>
-          </label>
-        )}
-      </div>
-      <div className="topbar-actions">
-        <label className="month-select">
-          <span className="sr-only">Reporting month</span>
-          <select
-            value={month}
-            onChange={(event) => onMonthChange(event.target.value)}
-          >
-            {monthOptions.map((option) => (
-              <option key={option} value={option}>
-                {monthLabel(option)}
-              </option>
-            ))}
-          </select>
-          <ChevronDown size={15} />
-        </label>
+    <nav className="tabbar" aria-label="Primary navigation">
+      {navItems.map((item) => (
         <button
-          className="primary-button"
-          aria-label="Connect account"
-          onClick={onConnect}
+          type="button"
+          key={item.id}
+          className={activeView === item.id ? "is-active" : ""}
+          aria-current={activeView === item.id ? "page" : undefined}
+          onClick={() => onNavigate(item.id)}
         >
-          <Plus size={17} />
-          <span>Connect account</span>
+          <item.icon size={21} strokeWidth={2.1} aria-hidden="true" />
+          <span>{item.short}</span>
         </button>
-      </div>
-    </header>
+      ))}
+    </nav>
   );
 }
+
+/* ---------- overview ---------- */
 
 function Overview({
   month,
