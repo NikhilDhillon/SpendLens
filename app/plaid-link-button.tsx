@@ -1,49 +1,64 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   usePlaidLink,
   type PlaidLinkOnSuccessMetadata,
 } from "react-plaid-link";
 import { Building2, ChevronRight } from "lucide-react";
 
+async function requestLinkToken(accountId?: string) {
+  const response = await fetch("/api/plaid/link-token", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ accountId }),
+  });
+  const payload = (await response.json()) as {
+    mode?: "demo" | "plaid";
+    linkToken?: string | null;
+    error?: string;
+  };
+  if (!response.ok) {
+    throw new Error(payload.error ?? "Unable to reach Plaid");
+  }
+  return payload;
+}
+
 export function PlaidLinkButton({
+  realBanks,
   onConnected,
   onError,
 }: {
-  onConnected: () => void;
+  realBanks: boolean;
+  onConnected: (historyPending: boolean) => void;
   onError: (message: string) => void;
 }) {
   const [token, setToken] = useState<string | null>(null);
-  const [mode, setMode] = useState<"loading" | "demo" | "plaid">("loading");
+  const [mode, setMode] = useState<"loading" | "demo" | "plaid" | "error">(
+    "loading",
+  );
+  const [problem, setProblem] = useState("");
   const [connecting, setConnecting] = useState(false);
 
+  const start = useCallback(
+    () =>
+      requestLinkToken()
+        .then((payload) => {
+          setToken(payload.linkToken ?? null);
+          setMode(payload.mode ?? "demo");
+        })
+        .catch((error: unknown) => {
+          setProblem(
+            error instanceof Error ? error.message : "Unable to reach Plaid",
+          );
+          setMode("error");
+        }),
+    [],
+  );
+
   useEffect(() => {
-    let active = true;
-    void fetch("/api/plaid/link-token", { method: "POST" })
-      .then(async (response) => {
-        if (!response.ok) throw new Error("Unable to initialize Plaid Link");
-        return response.json() as Promise<{
-          mode: "demo" | "plaid";
-          linkToken: string | null;
-        }>;
-      })
-      .then((payload) => {
-        if (!active) return;
-        setToken(payload.linkToken);
-        setMode(payload.mode);
-      })
-      .catch((error: unknown) => {
-        if (!active) return;
-        setMode("demo");
-        onError(
-          error instanceof Error ? error.message : "Plaid is unavailable",
-        );
-      });
-    return () => {
-      active = false;
-    };
-  }, [onError]);
+    void start();
+  }, [start]);
 
   const { open, ready } = usePlaidLink({
     token,
@@ -73,13 +88,17 @@ export function PlaidLinkButton({
                 name: metadata.institution.name,
               }
             : undefined,
+          accounts: metadata.accounts.map(({ name, mask }) => ({ name, mask })),
         }),
       });
-      const payload = (await response.json()) as { error?: string };
+      const payload = (await response.json()) as {
+        error?: string;
+        historyPending?: boolean;
+      };
       if (!response.ok) {
         throw new Error(payload.error ?? "Unable to connect this institution");
       }
-      onConnected();
+      onConnected(payload.historyPending ?? false);
     } catch (error) {
       onError(error instanceof Error ? error.message : "Connection failed");
     } finally {
@@ -88,6 +107,27 @@ export function PlaidLinkButton({
   }
 
   if (mode === "demo") return null;
+
+  if (mode === "error") {
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          setMode("loading");
+          void start();
+        }}
+      >
+        <span style={{ background: "#151918" }}>
+          <Building2 size={19} />
+        </span>
+        <div>
+          <strong>Couldn&apos;t start Plaid. Try again</strong>
+          <small>{problem}</small>
+        </div>
+        <ChevronRight size={18} />
+      </button>
+    );
+  }
 
   return (
     <button
@@ -103,10 +143,16 @@ export function PlaidLinkButton({
           {connecting
             ? "Importing transactions…"
             : mode === "loading"
-              ? "Preparing Plaid Link…"
-              : "Open Plaid Sandbox"}
+              ? "Preparing Plaid…"
+              : realBanks
+                ? "Choose your bank"
+                : "Open Plaid Sandbox"}
         </strong>
-        <small>Connect any institution from Plaid Link</small>
+        <small>
+          {realBanks
+            ? "Sign in through Plaid's secure window"
+            : "Connect any institution from Plaid Link"}
+        </small>
       </div>
       <ChevronRight size={18} />
     </button>
