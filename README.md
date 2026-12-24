@@ -8,8 +8,9 @@ AI financial assistant.
 ## Included in the MVP
 
 - Responsive overview, transaction, account, assistant, and settings views
-- Platform-managed authentication in production and a local preview identity
-- Durable Cloudflare D1 storage with user-scoped records
+- Email and password accounts through Supabase Auth, with email confirmation and
+  password reset
+- Supabase Postgres storage with user-scoped records
 - Plaid Link, public-token exchange, encrypted access-token storage, and
   incremental `/transactions/sync`
 - A credential-free simulated connection flow for local development
