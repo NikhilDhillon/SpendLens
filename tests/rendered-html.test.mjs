@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import test from "node:test";
 
 const projectRoot = new URL("../", import.meta.url);
@@ -40,6 +40,38 @@ test("keeps financial credentials out of browser code", async () => {
   assert.doesNotMatch(dashboard, /user_good|pass_good/);
 });
 
+test("keeps accounts and data behind Supabase sign-in", async () => {
+  const [page, auth, authClient, signOut, db, schema, dashboard] =
+    await Promise.all([
+      readProjectFile("app/page.tsx"),
+      readProjectFile("lib/auth.ts"),
+      readProjectFile("lib/supabase-auth.ts"),
+      readProjectFile("app/api/auth/sign-out/route.ts"),
+      readProjectFile("db/index.ts"),
+      readProjectFile("supabase/migrations/20261223000000_initial.sql"),
+      readProjectFile("app/spendlens-app.tsx"),
+    ]);
+
+  assert.match(page, /if \(!user\) redirect\("\/sign-in"\)/);
+  // Nobody is signed in by default, or by a header a visitor could send.
+  assert.doesNotMatch(auth, /demo@|NODE_ENV|oai-authenticated/);
+  assert.match(auth, /auth\.getUser\(\)/);
+  assert.match(authClient, /httpOnly: true/);
+  assert.match(signOut, /auth\.signOut/);
+  assert.match(db, /env\.SUPABASE_SECRET_KEY/);
+  assert.match(dashboard, /fetch\("\/api\/auth\/sign-out"/);
+
+  const tables = [...schema.matchAll(/create table public\.(\w+)/g)];
+  assert.ok(tables.length > 0);
+  for (const [, table] of tables) {
+    assert.ok(
+      schema.includes(`alter table public.${table} enable row level security`),
+      `${table} needs Row Level Security`,
+    );
+  }
+  assert.doesNotMatch(schema, /create policy|to (anon|authenticated)/);
+});
+
 test("shows every spending category and groups unknown expenses as Misc", async () => {
   const [dashboard, finance, plaid, demoData] = await Promise.all([
     readProjectFile("app/spendlens-app.tsx"),
@@ -76,6 +108,7 @@ test("implements secure Plaid and constrained AI server flows", async () => {
   assert.match(exchangeRoute, /encryptToken/);
   assert.match(syncService, /transactionsSync/);
   assert.match(syncService, /next_cursor/);
+  assert.match(syncService, /rpc\("save_plaid_sync"/);
   assert.match(tokenCrypto, /AES-GCM/);
   assert.match(agent, /ToolLoopAgent/);
   assert.match(agent, /getMonthlySummary/);
