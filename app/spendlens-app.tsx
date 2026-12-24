@@ -200,6 +200,32 @@ function dayHeading(date: string) {
   }).format(new Date(`${date}T12:00:00Z`));
 }
 
+/** Category key used for the pastel palette in globals.css. */
+function categoryKey(category: string) {
+  if (category === "Income" || category === "Transfer") return category;
+  return normalizeSpendingCategory(category) ?? "Misc";
+}
+
+const categoryIcons: Record<string, LucideIcon> = {
+  Housing: House,
+  Groceries: ShoppingBasket,
+  Shopping: ShoppingBag,
+  Dining: UtensilsCrossed,
+  Transport: CarFront,
+  Utilities: Zap,
+  Subscriptions: Repeat,
+  Health: HeartPulse,
+  Travel: Plane,
+  Income: Wallet,
+  Transfer: ArrowLeftRight,
+  Misc: Receipt,
+};
+
+function CategoryIcon({ category, size }: { category: string; size: number }) {
+  const Icon = categoryIcons[categoryKey(category)] ?? Receipt;
+  return <Icon size={size} strokeWidth={2.1} />;
+}
+
 export function SpendLensApp({
   initialDisplayName = "Nikhil",
 }: {
