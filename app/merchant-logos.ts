@@ -37,6 +37,7 @@ export const merchantBrands: MerchantBrand[] = [
   { slug: "1password", name: "1Password", color: "#145FE4", pattern: /1password/i },
   { slug: "bitwarden", name: "Bitwarden", color: "#175DDC", pattern: /bitwarden/i },
   { slug: "nordvpn", name: "NordVPN", color: "#4687FF", pattern: /nord ?vpn/i },
+  { slug: "protonvpn", name: "Proton VPN", color: "#66DEB1", pattern: /proton ?vpn/i },
 ];
 
 const cache = new Map<string, MerchantBrand | null>();
