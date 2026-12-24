@@ -2502,34 +2502,54 @@ function TransactionDrawer({
   onClose: () => void;
   onUpdateCategory: (transactionId: string, category: string) => void;
 }) {
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEscape(onClose);
+  useEffect(() => closeRef.current?.focus(), []);
+  const current =
+    normalizeSpendingCategory(transaction.category) ?? transaction.category;
+
   return (
     <div className="drawer-layer">
-      <button className="drawer-scrim" onClick={onClose} aria-label="Close" />
-      <aside className="transaction-drawer" aria-label="Transaction details">
-        <div className="drawer-header">
-          <span>Transaction details</span>
-          <button className="ghost-icon" onClick={onClose} aria-label="Close">
+      <button
+        type="button"
+        className="scrim"
+        onClick={onClose}
+        aria-label="Close"
+        tabIndex={-1}
+      />
+      <aside
+        className="sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Transaction details"
+      >
+        <div className="sheet-header">
+          <span className="card-label">Transaction details</span>
+          <button
+            type="button"
+            className="icon-button"
+            onClick={onClose}
+            aria-label="Close"
+            ref={closeRef}
+          >
             <X size={19} />
           </button>
         </div>
-        <div className="drawer-merchant">
-          <span
-            className="drawer-logo"
-            style={{ background: transaction.logoColor }}
-          >
-            {transaction.logoText}
-          </span>
+        <div className="sheet-merchant">
+          <MerchantLogo transaction={transaction} large />
           <h2>{transaction.merchant}</h2>
           <strong
-            className={transaction.amount > 0 ? "amount-positive" : ""}
+            className={`num sheet-amount ${transaction.amount > 0 ? "amount-positive" : ""}`}
           >
             {formatCurrency(transaction.amount, { showSign: true })}
           </strong>
-          <span className="drawer-status">
-            <i /> {transaction.status === "posted" ? "Posted" : "Pending"}
+          <span
+            className={`badge ${transaction.status === "pending" ? "badge-warn" : "badge-good"}`}
+          >
+            {transaction.status === "posted" ? "Posted" : "Pending"}
           </span>
         </div>
-        <dl className="drawer-details">
+        <dl className="sheet-details">
           <div>
             <dt>Date</dt>
             <dd>
@@ -2547,36 +2567,42 @@ function TransactionDrawer({
           </div>
           <div>
             <dt>Original statement</dt>
-            <dd>{transaction.description}</dd>
-          </div>
-          <div>
-            <dt>Category</dt>
-            <dd>
-              <label className="drawer-category">
-                <span className="sr-only">Transaction category</span>
-                <select
-                  value={
-                    normalizeSpendingCategory(transaction.category) ??
-                    transaction.category
-                  }
-                  onChange={(event) =>
-                    onUpdateCategory(transaction.id, event.target.value)
-                  }
-                >
-                  {categoryOptions.map((category) => (
-                    <option key={category}>{category}</option>
-                  ))}
-                  <option>Income</option>
-                  <option>Transfer</option>
-                </select>
-                <ChevronDown size={14} />
-              </label>
-            </dd>
+            <dd className="statement">{transaction.description}</dd>
           </div>
         </dl>
+        <div className="sheet-category">
+          <span className="card-label" id="sheet-category-label">
+            Category
+          </span>
+          <div
+            className="chip-wrap"
+            role="radiogroup"
+            aria-labelledby="sheet-category-label"
+          >
+            {[...categoryOptions, "Income", "Transfer"].map((category) => (
+              <button
+                type="button"
+                role="radio"
+                key={category}
+                data-cat={categoryKey(category)}
+                aria-checked={current === category}
+                className={`chip chip-cat ${current === category ? "is-on" : ""}`}
+                onClick={() =>
+                  current !== category &&
+                  onUpdateCategory(transaction.id, category)
+                }
+              >
+                {category}
+              </button>
+            ))}
+          </div>
+          <p className="muted small">
+            Saved to your account straight away. Totals on Overview update too.
+          </p>
+        </div>
         {transaction.excluded && (
           <div className="excluded-note">
-            <RefreshCw size={17} />
+            <RefreshCw size={17} aria-hidden="true" />
             <p>
               This looks like an internal transfer, so it is excluded from
               spending totals.
