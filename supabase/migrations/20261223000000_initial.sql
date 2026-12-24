@@ -54,4 +54,27 @@ create table public.accounts (
 );
 create index accounts_item_idx on public.accounts (plaid_item_id);
 
+create table public.transactions (
+  id text primary key,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  account_id text not null references public.accounts (id) on delete cascade,
+  plaid_transaction_id text not null,
+  pending_transaction_id text,
+  date date not null,
+  authorized_date date,
+  merchant text not null,
+  description text not null,
+  category text not null,
+  amount numeric not null,
+  status text not null default 'posted',
+  excluded boolean not null default false,
+  logo_text text not null,
+  logo_color text not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (user_id, plaid_transaction_id)
+);
+create index transactions_user_date_idx on public.transactions (user_id, date desc, id);
+create index transactions_account_idx on public.transactions (account_id);
+
 commit;
