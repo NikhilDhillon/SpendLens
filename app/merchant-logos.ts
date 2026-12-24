@@ -61,6 +61,7 @@ export const merchantBrands: MerchantBrand[] = [
   { slug: "doordash", name: "DoorDash", color: "#FF3008", pattern: /door ?dash/i },
   { slug: "instacart", name: "Instacart", color: "#43B02A", pattern: /instacart/i },
   { slug: "hellofresh", name: "HelloFresh", color: "#99CC33", pattern: /hello ?fresh/i },
+  { slug: "uber", name: "Uber", color: "#000000", pattern: /\buber\b/i },
 ];
 
 const cache = new Map<string, MerchantBrand | null>();
