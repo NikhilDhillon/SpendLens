@@ -1962,10 +1962,12 @@ function AccountsView({
 function AskView({
   month,
   transactions,
+  aiEnabled,
   onToast,
 }: {
   month: string;
   transactions: Transaction[];
+  aiEnabled: boolean | null;
   onToast: (message: string) => void;
 }) {
   const [question, setQuestion] = useState("");
@@ -1978,6 +1980,12 @@ function AskView({
     },
   ]);
   const [thinking, setThinking] = useState(false);
+  const endRef = useRef<HTMLDivElement>(null);
+  const realBanks = useContext(RealBanksContext);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: "nearest" });
+  }, [messages, thinking]);
 
   async function ask(value: string) {
     const trimmed = value.trim();
@@ -2021,26 +2029,32 @@ function AskView({
   return (
     <section className="ask-layout">
       <div className="ask-intro">
-        <span className="ask-spark">
+        <span className="lens-icon lens-icon-lg" aria-hidden="true">
           <Sparkles size={22} />
         </span>
-        <p className="eyebrow">AI financial assistant</p>
+        <p className="eyebrow eyebrow-plum">AI financial assistant</p>
         <h1>Ask your money a question.</h1>
         <p>
-          SpendLens turns your connected account activity into clear,
-          evidence-backed answers.
+          Plain answers drawn from your connected transactions, with the
+          numbers to back them up.
         </p>
         <div className="suggestion-list">
+          <span className="card-label">Try asking</span>
           {suggestedQuestions.map((suggestion) => (
-            <button key={suggestion} onClick={() => void ask(suggestion)}>
-              <MessageCircleMore size={16} />
-              {suggestion}
-              <ArrowUpRight size={15} />
+            <button
+              type="button"
+              key={suggestion}
+              onClick={() => void ask(suggestion)}
+              disabled={thinking}
+            >
+              <MessageCircleMore size={17} aria-hidden="true" />
+              <span>{suggestion}</span>
+              <ArrowUpRight size={16} aria-hidden="true" />
             </button>
           ))}
         </div>
-        <div className="ask-privacy">
-          <ShieldCheck size={18} />
+        <div className="privacy-note">
+          <ShieldCheck size={18} aria-hidden="true" />
           <div>
             <strong>Private by design</strong>
             <span>
@@ -2049,28 +2063,34 @@ function AskView({
           </div>
         </div>
       </div>
-      <div className="chat-panel">
+      <div className="card chat-panel">
         <div className="chat-header">
           <div>
-            <span className="chat-bot-icon">
-              <Bot size={18} />
+            <span className="brand-mark brand-mark-sm" aria-hidden="true">
+              <span className="brand-lens" />
             </span>
             <div>
-              <strong>SpendLens AI</strong>
-              <span>
-                <i /> Ready
+              <strong>SpendLens</strong>
+              <span className="chat-status">
+                <i className={aiEnabled === false ? "is-off" : ""} />{" "}
+                {thinking
+                  ? "Thinking…"
+                  : aiEnabled === false
+                    ? "AI is off · simple answers"
+                    : "Ready"}
               </span>
             </div>
           </div>
           <button
-            className="ghost-icon"
-            aria-label="Clear conversation"
+            type="button"
+            className="btn btn-ghost btn-sm"
             onClick={() => {
               setMessages((current) => current.slice(0, 1));
               onToast("Conversation cleared");
             }}
+            disabled={messages.length <= 1}
           >
-            <RefreshCw size={17} />
+            <RefreshCw size={15} /> Clear
           </button>
         </div>
         <div className="chat-messages" aria-live="polite">
@@ -2079,16 +2099,12 @@ function AskView({
               className={`chat-message chat-${message.role}`}
               key={`${message.role}-${index}`}
             >
-              {message.role === "assistant" && (
-                <span className="message-avatar">
-                  <Sparkles size={13} />
-                </span>
-              )}
-              <div>
+              <div className="bubble">
                 <p>{message.text}</p>
                 {message.role === "assistant" && index > 0 && (
                   <span className="answer-source">
-                    Based on your connected Sandbox transactions
+                    Based on your connected{realBanks ? "" : " Sandbox"}{" "}
+                    transactions
                   </span>
                 )}
               </div>
@@ -2096,22 +2112,33 @@ function AskView({
           ))}
           {thinking && (
             <div className="chat-message chat-assistant">
-              <span className="message-avatar">
-                <Sparkles size={13} />
-              </span>
-              <div className="thinking-dots" aria-label="Thinking">
+              <div className="bubble thinking-dots" aria-label="Thinking">
                 <span />
                 <span />
                 <span />
               </div>
             </div>
           )}
+          <div ref={endRef} />
+        </div>
+        <div className="chat-suggestions">
+          {suggestedQuestions.map((suggestion) => (
+            <button
+              type="button"
+              className="chip"
+              key={suggestion}
+              onClick={() => void ask(suggestion)}
+              disabled={thinking}
+            >
+              {suggestion}
+            </button>
+          ))}
         </div>
         <form className="chat-composer" onSubmit={submit}>
           <input
             value={question}
             onChange={(event) => setQuestion(event.target.value)}
-            placeholder="Ask about spending, income, or merchants…"
+            placeholder="Ask about spending, income or merchants…"
             aria-label="Question for SpendLens"
           />
           <button
@@ -2129,6 +2156,8 @@ function AskView({
     </section>
   );
 }
+
+/* ---------- settings ---------- */
 
 function SettingsView({
   accountCount,
