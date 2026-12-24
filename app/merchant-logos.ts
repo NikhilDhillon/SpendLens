@@ -89,6 +89,7 @@ export const merchantBrands: MerchantBrand[] = [
   { slug: "venmo", name: "Venmo", color: "#008CFF", pattern: /venmo/i },
   { slug: "wise", name: "Wise", color: "#9FE870", pattern: /^wise( payments| inc| europe| us)?$|transferwise|wise\.com/i },
   { slug: "cloudflare", name: "Cloudflare", color: "#F38020", pattern: /cloudflare/i },
+  { slug: "vercel", name: "Vercel", color: "#000000", pattern: /vercel/i },
 ];
 
 const cache = new Map<string, MerchantBrand | null>();
