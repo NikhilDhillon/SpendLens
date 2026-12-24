@@ -976,3 +976,23 @@ h1, h2, h3, p { margin: 0; }
   }
   ::view-transition-old(root), ::view-transition-new(root) { animation: none !important; }
 }
+
+/* ---------- sign in ---------- */
+
+.auth-page { min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px; }
+.auth-card { width: min(440px, 100%); padding: 32px; }
+.auth-card h1 { font: 600 32px/1.15 var(--f-display); margin-top: 24px; }
+.auth-card h1 + p { margin-top: 6px; color: var(--ink-2); }
+.auth-card form { display: flex; flex-direction: column; gap: 16px; margin-top: 24px; }
+.auth-card label { display: flex; flex-direction: column; gap: 6px; font-weight: 700; font-size: 14px; color: var(--ink-2); }
+.auth-card input {
+  min-height: 48px; padding: 0 16px; border: 1.5px solid var(--line-2); border-radius: var(--r-sm);
+  background: var(--sunk); color: var(--ink); font-size: 16px; font-weight: 500;
+}
+.auth-card input:focus-visible { outline: 3px solid var(--ring); outline-offset: 1px; }
+.auth-card small { margin-top: -8px; font-size: 13px; color: var(--ink-3); }
+.auth-card .btn { margin-top: 4px; }
+.auth-error { padding: 12px 14px; border-radius: var(--r-sm); background: var(--bad-soft); color: var(--bad); font-size: 14px; font-weight: 600; }
+.auth-switch { margin-top: 20px; font-size: 14px; color: var(--ink-2); }
+.auth-switch + .auth-switch { margin-top: 8px; }
+.auth-switch a { color: var(--plum); font-weight: 700; }
