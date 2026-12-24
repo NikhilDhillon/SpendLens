@@ -24,6 +24,7 @@ export const merchantBrands: MerchantBrand[] = [
   { slug: "hbomax", name: "HBO Max", color: "#000000", pattern: /\bhbo\b|hbo ?max|\bmax\.com/i },
   { slug: "paramountplus", name: "Paramount+", color: "#0064FF", pattern: /paramount/i },
   { slug: "audible", name: "Audible", color: "#F8991C", pattern: /audible/i },
+  { slug: "tidal", name: "TIDAL", color: "#000000", pattern: /\btidal\b/i },
 ];
 
 const cache = new Map<string, MerchantBrand | null>();
