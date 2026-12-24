@@ -92,6 +92,7 @@ export const merchantBrands: MerchantBrand[] = [
   { slug: "vercel", name: "Vercel", color: "#000000", pattern: /vercel/i },
   { slug: "digitalocean", name: "DigitalOcean", color: "#0080FF", pattern: /digital ?ocean/i },
   { slug: "netlify", name: "Netlify", color: "#000000", pattern: /netlify/i },
+  { slug: "godaddy", name: "GoDaddy", color: "#1BDBDB", pattern: /godaddy/i },
 ];
 
 const cache = new Map<string, MerchantBrand | null>();
