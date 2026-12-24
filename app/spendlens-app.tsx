@@ -2322,6 +2322,16 @@ function SettingsView({
 
 /* ---------- overlays ---------- */
 
+function useEscape(onEscape: () => void) {
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") onEscape();
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onEscape]);
+}
+
 function ConnectModal({
   onClose,
   onConnect,
