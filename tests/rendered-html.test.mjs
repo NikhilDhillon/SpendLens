@@ -164,6 +164,31 @@ test("keeps Ask SpendLens out of the production build", async () => {
   assert.ok(gate < aiRoute.indexOf("await requireApiUser()"));
 });
 
+test("keeps demo data and real banks apart", async () => {
+  const [bankMode, plaid, seed, demoConnect, exchange, dashboard] =
+    await Promise.all([
+      readProjectFile("lib/bank-mode.ts"),
+      readProjectFile("lib/plaid.ts"),
+      readProjectFile("db/seed.ts"),
+      readProjectFile("app/api/plaid/demo-connect/route.ts"),
+      readProjectFile("app/api/plaid/exchange/route.ts"),
+      readProjectFile("app/spendlens-app.tsx"),
+    ]);
+
+  assert.match(bankMode, /\|\| "sandbox"/);
+  assert.match(plaid, /PlaidEnvironments\[plaidEnvironment\(\)\]/);
+  assert.ok(
+    seed.indexOf("if (usesRealBanks())") < seed.indexOf("demoAccounts.map"),
+  );
+  assert.match(demoConnect, /if \(usesRealBanks\(\)\)/);
+  assert.match(dashboard, /realBanks \? \[\] : demoAccounts/);
+  // The connection is saved before the first import, which can fail.
+  assert.ok(
+    exchange.indexOf('from("plaid_items").insert(') <
+      exchange.indexOf("await syncPlaidItem("),
+  );
+});
+
 test("ships a complete social sharing card", async () => {
   const layout = await readProjectFile("app/layout.tsx");
   const card = await readFile(new URL("public/og.png", projectRoot));
