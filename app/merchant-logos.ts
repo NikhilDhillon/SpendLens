@@ -55,6 +55,7 @@ export const merchantBrands: MerchantBrand[] = [
   { slug: "starbucks", name: "Starbucks", color: "#006241", pattern: /starbucks/i },
   { slug: "mcdonalds", name: "McDonald's", color: "#FBC817", pattern: /mcdonald/i },
   { slug: "burgerking", name: "Burger King", color: "#D62300", pattern: /burger king/i },
+  { slug: "kfc", name: "KFC", color: "#F40027", pattern: /\bkfc\b|kentucky fried/i },
 ];
 
 const cache = new Map<string, MerchantBrand | null>();
