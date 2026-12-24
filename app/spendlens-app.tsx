@@ -1542,21 +1542,49 @@ function TransactionsView({
   month,
   transactions,
   accounts,
+  searchTerm,
+  onSearchChange,
   categoryFilter,
   accountFilter,
   onCategoryFilter,
   onAccountFilter,
   onSelectTransaction,
+  onExport,
 }: {
   month: string;
   transactions: Transaction[];
   accounts: Account[];
+  searchTerm: string;
+  onSearchChange: (value: string) => void;
   categoryFilter: string;
   accountFilter: string;
   onCategoryFilter: (value: string) => void;
   onAccountFilter: (value: string) => void;
   onSelectTransaction: (transaction: Transaction) => void;
+  onExport: () => void;
 }) {
+  const sorted = [...transactions].sort((a, b) => b.date.localeCompare(a.date));
+  const groups: Array<{ date: string; items: Transaction[] }> = [];
+  for (const transaction of sorted) {
+    const last = groups[groups.length - 1];
+    if (last?.date === transaction.date) last.items.push(transaction);
+    else groups.push({ date: transaction.date, items: [transaction] });
+  }
+  const spendingInView = Math.abs(
+    transactions
+      .filter(
+        (transaction) =>
+          transaction.amount < 0 &&
+          transaction.status === "posted" &&
+          !transaction.excluded,
+      )
+      .reduce((total, transaction) => total + transaction.amount, 0),
+  );
+  const filtersActive =
+    categoryFilter !== "All categories" ||
+    accountFilter !== "All accounts" ||
+    searchTerm !== "";
+
   return (
     <>
       <section className="page-heading page-heading-row">
@@ -1564,82 +1592,130 @@ function TransactionsView({
           <p className="eyebrow">All activity</p>
           <h1>Transactions</h1>
           <p>
-            {transactions.length} transactions across {accounts.length} accounts
-            in {monthLabel(month)}.
+            {transactions.length}{" "}
+            {transactions.length === 1 ? "transaction" : "transactions"} across{" "}
+            {accounts.length} accounts in {monthLabel(month)}.
           </p>
         </div>
-        <button className="secondary-button">
-          <ArrowDownLeft size={17} /> Export CSV
-        </button>
+        <div className="heading-aside">
+          <p className="view-total" aria-live="polite">
+            <span>Spending in view</span>
+            <strong className="num">{formatCurrency(spendingInView)}</strong>
+          </p>
+          <button
+            type="button"
+            className="btn btn-soft"
+            onClick={onExport}
+            disabled={transactions.length === 0}
+          >
+            <Download size={17} /> Export CSV
+          </button>
+        </div>
       </section>
-      <section className="panel full-panel">
-        <div className="filter-row">
-          <div className="filter-label">
-            <ListFilter size={17} />
-            Filters
-          </div>
-          <label className="filter-select">
-            <span className="sr-only">Filter by category</span>
-            <select
-              value={categoryFilter}
-              onChange={(event) => onCategoryFilter(event.target.value)}
-            >
-              <option>All categories</option>
-              {Object.keys(categoryColors).map((category) => (
-                <option key={category}>{category}</option>
-              ))}
-            </select>
-            <ChevronDown size={14} />
-          </label>
-          <label className="filter-select">
-            <span className="sr-only">Filter by account</span>
-            <select
-              value={accountFilter}
-              onChange={(event) => onAccountFilter(event.target.value)}
-            >
-              <option>All accounts</option>
-              {accounts.map((account) => (
-                <option key={account.id} value={account.id}>
-                  {account.name} •{account.mask}
-                </option>
-              ))}
-            </select>
-            <ChevronDown size={14} />
-          </label>
-          {(categoryFilter !== "All categories" ||
-            accountFilter !== "All accounts") && (
+
+      <section className="filters" aria-label="Filters">
+        <label className="search-pill">
+          <Search size={18} aria-hidden="true" />
+          <input
+            type="search"
+            aria-label="Search transactions"
+            value={searchTerm}
+            onChange={(event) => onSearchChange(event.target.value)}
+            placeholder="Search merchants or statements"
+          />
+          {searchTerm && (
             <button
-              className="clear-button"
-              onClick={() => {
-                onCategoryFilter("All categories");
-                onAccountFilter("All accounts");
-              }}
+              type="button"
+              className="search-clear"
+              aria-label="Clear search"
+              onClick={() => onSearchChange("")}
             >
-              Clear filters
+              <X size={15} />
             </button>
           )}
-        </div>
-        <div className="transaction-table-header">
-          <span>Merchant</span>
-          <span>Account</span>
-          <span>Category</span>
-          <span>Date</span>
-          <span>Amount</span>
-        </div>
-        <TransactionList
-          transactions={transactions}
-          accounts={accounts}
-          onSelect={onSelectTransaction}
-          detailed
-        />
-        {transactions.length === 0 && (
-          <div className="empty-state">
-            <Search size={24} />
-            <h3>No matching transactions</h3>
-            <p>Try clearing a filter or searching for another merchant.</p>
-          </div>
+        </label>
+        <label className="select-pill">
+          <span className="sr-only">Filter by account</span>
+          <select
+            value={accountFilter}
+            onChange={(event) => onAccountFilter(event.target.value)}
+          >
+            <option>All accounts</option>
+            {accounts.map((account) => (
+              <option key={account.id} value={account.id}>
+                {account.name} •{account.mask}
+              </option>
+            ))}
+          </select>
+          <ChevronDown size={15} aria-hidden="true" />
+        </label>
+        {filtersActive && (
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => {
+              onCategoryFilter("All categories");
+              onAccountFilter("All accounts");
+              onSearchChange("");
+            }}
+          >
+            Clear filters
+          </button>
         )}
       </section>
+
+      <div className="chip-row" role="group" aria-label="Filter by category">
+        <button
+          type="button"
+          className={`chip ${categoryFilter === "All categories" ? "is-on" : ""}`}
+          aria-pressed={categoryFilter === "All categories"}
+          onClick={() => onCategoryFilter("All categories")}
+        >
+          All
+        </button>
+        {Object.keys(categoryColors).map((category) => (
+          <button
+            type="button"
+            key={category}
+            data-cat={categoryKey(category)}
+            className={`chip chip-cat ${categoryFilter === category ? "is-on" : ""}`}
+            aria-pressed={categoryFilter === category}
+            onClick={() =>
+              onCategoryFilter(
+                categoryFilter === category ? "All categories" : category,
+              )
+            }
+          >
+            {category}
+          </button>
+        ))}
+      </div>
+
+      {groups.length === 0 ? (
+        <div className="card empty-state">
+          <span className="empty-art" aria-hidden="true">
+            <Search size={24} />
+          </span>
+          <h3>No matching transactions</h3>
+          <p>Try clearing a filter or searching for another merchant.</p>
+        </div>
+      ) : (
+        <div className="day-groups">
+          {groups.map((group) => (
+            <section className="day-group" key={group.date}>
+              <h2 className="day-heading">{dayHeading(group.date)}</h2>
+              <div className="card list-card">
+                <TransactionList
+                  transactions={group.items}
+                  accounts={accounts}
+                  onSelect={onSelectTransaction}
+                  detailed
+                />
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
     </>
   );
 }
