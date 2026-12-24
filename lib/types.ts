@@ -12,6 +12,8 @@ export type Account = {
   currency: "CAD" | "USD";
   color: string;
   lastSynced: string;
+  /** The bank wants the user to sign in again before it will share updates. */
+  needsReconnect?: boolean;
 };
 
 export type TransactionStatus = "posted" | "pending";
