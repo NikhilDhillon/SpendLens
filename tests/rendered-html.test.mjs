@@ -128,6 +128,21 @@ test("implements secure Plaid and constrained AI server flows", async () => {
   assert.doesNotMatch(agent, /accessTokenEncrypted|PLAID_SECRET/);
 });
 
+test("saves the AI switch and checks it before calling the model", async () => {
+  const [dashboard, settingsRoute, aiRoute] = await Promise.all([
+    readProjectFile("app/spendlens-app.tsx"),
+    readProjectFile("app/api/settings/route.ts"),
+    readProjectFile("app/api/ai/ask/route.ts"),
+  ]);
+
+  assert.match(dashboard, /fetch\("\/api\/settings"/);
+  assert.match(settingsRoute, /requireApiUser/);
+  assert.match(settingsRoute, /\.eq\("id", user\.id\)/);
+  const gate = aiRoute.indexOf("if (!aiEnabled ||");
+  assert.ok(gate > 0);
+  assert.ok(gate < aiRoute.indexOf("createSpendLensAgent({"));
+});
+
 test("ships a complete social sharing card", async () => {
   const layout = await readProjectFile("app/layout.tsx");
   const card = await readFile(new URL("public/og.png", projectRoot));
