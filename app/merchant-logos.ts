@@ -75,6 +75,7 @@ export const merchantBrands: MerchantBrand[] = [
   { slug: "ticketmaster", name: "Ticketmaster", color: "#026CDF", pattern: /ticketmaster/i },
   { slug: "target", name: "Target", color: "#CC0000", pattern: /^target\b/i },
   { slug: "ikea", name: "IKEA", color: "#0058A3", pattern: /\bikea\b/i },
+  { slug: "etsy", name: "Etsy", color: "#F16521", pattern: /\betsy\b/i },
 ];
 
 const cache = new Map<string, MerchantBrand | null>();
