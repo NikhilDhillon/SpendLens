@@ -194,4 +194,11 @@ begin
 end;
 $$;
 
+alter table public.profiles enable row level security;
+alter table public.plaid_items enable row level security;
+alter table public.accounts enable row level security;
+alter table public.transactions enable row level security;
+alter table public.category_overrides enable row level security;
+alter table public.ai_usage enable row level security;
+
 commit;
