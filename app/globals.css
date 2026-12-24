@@ -188,3 +188,53 @@
   :root:not([data-theme="light"]) [data-cat="Income"] { --cat-bg: #1b3a2a; --cat-fg: #a6ecc4; }
   :root:not([data-theme="light"]) [data-cat="Transfer"] { --cat-bg: #2e2a37; --cat-fg: #d6d0e2; }
 }
+
+/* ---------- base ---------- */
+
+* { box-sizing: border-box; }
+
+html { background: var(--bg); }
+
+/* next/font sets --font-display / --font-body on <body>, so the stacks resolve here. */
+body {
+  --f-display: var(--font-display, "Fredoka"), ui-rounded, system-ui, sans-serif;
+  --f-body: var(--font-body, "Figtree"), system-ui, -apple-system, "Segoe UI", sans-serif;
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 500 16px/1.45 var(--f-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+button, input, select { font: inherit; color: inherit; }
+button, select { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+h1, h2, h3, p { margin: 0; }
+
+:focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; border-radius: 12px; }
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+
+.skip-link {
+  position: absolute; left: 16px; top: -60px; z-index: 100;
+  background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: var(--r-pill);
+  font-weight: 700; text-decoration: none;
+}
+.skip-link:focus { top: 12px; }
+
+.num, .money, .transaction-amount { font-variant-numeric: tabular-nums lining-nums; }
+.muted { color: var(--ink-3); }
+.small { font-size: 13px; }
+
+.money-cents { font-size: 0.55em; opacity: 0.78; margin-left: 1px; }
+
+.eyebrow {
+  display: block; font: 700 13px/1.2 var(--f-body); letter-spacing: 0.02em;
+  color: var(--ink-3); margin-bottom: 6px;
+}
+.eyebrow-plum { color: var(--plum); font-size: 15px; }
+
+.card-label { display: block; font-weight: 700; font-size: 14px; color: var(--ink-2); }
