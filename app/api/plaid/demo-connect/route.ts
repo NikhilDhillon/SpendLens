@@ -1,9 +1,8 @@
 import { z } from "zod";
-import { ensureSchema } from "@/db/ensure-schema";
-import { getDb } from "@/db";
+import { getDb, run } from "@/db";
 import { ensureUserSeeded } from "@/db/seed";
-import { accounts, plaidItems } from "@/db/schema";
 import { requireApiUser } from "@/lib/auth";
+import { usesRealBanks } from "@/lib/bank-mode";
 
 const bodySchema = z.object({
   institution: z.enum(["rbc", "scotia"]),
@@ -35,8 +34,13 @@ const sandboxInstitutions = {
 export async function POST(request: Request) {
   try {
     const user = await requireApiUser();
+    if (usesRealBanks()) {
+      return Response.json(
+        { error: "Simulated banks are off while real banks are in use" },
+        { status: 403 },
+      );
+    }
     const body = bodySchema.parse(await request.json());
-    await ensureSchema();
     await ensureUserSeeded(user);
     const institution = sandboxInstitutions[body.institution];
     const itemId = `${user.id}:item-demo-${body.institution}`;
@@ -44,32 +48,27 @@ export async function POST(request: Request) {
     const now = new Date().toISOString();
     const db = getDb();
 
-    await db
-      .insert(plaidItems)
-      .values({
+    await run(
+      db.from("plaid_items").upsert({
         id: itemId,
-        userId: user.id,
-        plaidItemId: `item-demo-${body.institution}`,
-        institutionId: institution.institutionId,
-        institutionName: institution.institutionName,
-        institutionShort: institution.institutionShort,
+        user_id: user.id,
+        plaid_item_id: `item-demo-${body.institution}`,
+        institution_id: institution.institutionId,
+        institution_name: institution.institutionName,
+        institution_short: institution.institutionShort,
         status: "healthy",
-        lastSyncedAt: now,
-      })
-      .onConflictDoUpdate({
-        target: plaidItems.id,
-        set: { status: "healthy", lastSyncedAt: now, updatedAt: now },
-      });
-
-    await db
-      .insert(accounts)
-      .values({
+        last_synced_at: now,
+        updated_at: now,
+      }),
+    );
+    await run(
+      db.from("accounts").upsert({
         id: accountId,
-        userId: user.id,
-        plaidItemId: itemId,
-        plaidAccountId: accountId,
-        institutionName: institution.institutionName,
-        institutionShort: institution.institutionShort,
+        user_id: user.id,
+        plaid_item_id: itemId,
+        plaid_account_id: accountId,
+        institution_name: institution.institutionName,
+        institution_short: institution.institutionShort,
         name: institution.accountName,
         mask: institution.mask,
         type: "chequing",
@@ -77,18 +76,11 @@ export async function POST(request: Request) {
         available: institution.available,
         currency: "CAD",
         color: institution.color,
-        lastSyncedAt: now,
-      })
-      .onConflictDoUpdate({
-        target: accounts.id,
-        set: {
-          balance: institution.balance,
-          available: institution.available,
-          active: true,
-          lastSyncedAt: now,
-          updatedAt: now,
-        },
-      });
+        active: true,
+        last_synced_at: now,
+        updated_at: now,
+      }),
+    );
 
     return Response.json({ connected: true, accountId });
   } catch (error) {
