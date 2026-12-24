@@ -276,6 +276,19 @@ function Money({ amount, className }: { amount: number; className?: string }) {
   );
 }
 
+function pendingSpending(transactions: Transaction[], month: string) {
+  return Math.abs(
+    transactionsForMonth(transactions, month)
+      .filter(
+        (transaction) =>
+          transaction.status === "pending" &&
+          transaction.amount < 0 &&
+          !transaction.excluded,
+      )
+      .reduce((total, transaction) => total + transaction.amount, 0),
+  );
+}
+
 export function SpendLensApp({
   initialDisplayName = "Nikhil",
 }: {
