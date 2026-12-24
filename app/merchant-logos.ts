@@ -18,6 +18,7 @@ export const merchantBrands: MerchantBrand[] = [
   { slug: "icloud", name: "iCloud", color: "#3693F3", pattern: /icloud/i },
   { slug: "appstore", name: "App Store", color: "#0D96F6", pattern: /app store|apple\.com\/bill|itunes/i },
   { slug: "apple", name: "Apple", color: "#000000", pattern: /\bapple\b/i },
+  { slug: "googleplay", name: "Google Play", color: "#414141", pattern: /google play/i },
 ];
 
 const cache = new Map<string, MerchantBrand | null>();
