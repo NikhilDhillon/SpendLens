@@ -1,5 +1,5 @@
-declare namespace Cloudflare {
-  interface Env {
+declare namespace NodeJS {
+  interface ProcessEnv {
     SUPABASE_URL?: string;
     SUPABASE_SECRET_KEY?: string;
     AI_GATEWAY_API_KEY?: string;
