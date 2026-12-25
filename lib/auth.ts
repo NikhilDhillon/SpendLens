@@ -1,10 +1,13 @@
 import { missingSupabaseSettings } from "@/db";
+import { toStartDay } from "@/lib/months";
 import { getAuth } from "@/lib/supabase-auth";
 
 export type SpendLensUser = {
   id: string;
   email: string;
   displayName: string;
+  /** The day of the month their months start on, such as a statement date. */
+  monthStartDay: number;
 };
 
 /** Asks Supabase each time, so a session stops working once it is ended. */
@@ -30,6 +33,7 @@ export async function getSpendLensUser(): Promise<SpendLensUser | null> {
       typeof name === "string" && name.trim()
         ? name.trim().slice(0, 80)
         : user.email.split("@")[0],
+    monthStartDay: toStartDay(user.user_metadata.month_start_day),
   };
 }
 
