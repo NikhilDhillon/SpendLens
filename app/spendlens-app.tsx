@@ -70,6 +70,14 @@ import {
   totalNetWorth,
   transactionsForMonth,
 } from "@/lib/finance";
+import {
+  budgetStatus,
+  findFixedExpenses,
+  MAX_FIXED_EXPENSES,
+  newFixedExpenses,
+  type Budget,
+  type FixedExpense,
+} from "@/lib/budget";
 import { ASK_ENABLED } from "@/lib/features";
 import {
   inMonth,
@@ -141,6 +149,7 @@ type FinancialData = {
   user: { displayName: string; aiEnabled: boolean };
   accounts: Account[];
   transactions: Transaction[];
+  budget: Budget | null;
   connections: Array<{ id: string }>;
 };
 
@@ -501,6 +510,8 @@ function SpendLensShell({
   const [pendingDisconnect, setPendingDisconnect] = useState<Account | null>(
     null,
   );
+  const [budget, setBudget] = useState<Budget | null>(null);
+  const [editingBudget, setEditingBudget] = useState(false);
   const [editingCard, setEditingCard] = useState<Account | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -536,6 +547,7 @@ function SpendLensShell({
     setToday(localDate());
     setAccounts(payload.accounts);
     setTransactions(payload.transactions);
+    setBudget(payload.budget);
     setSelectedTransaction(
       (current) =>
         current &&
@@ -656,6 +668,23 @@ function SpendLensShell({
     }
   }
 
+  async function saveBudget(next: Budget | null) {
+    try {
+      const response = await fetch("/api/budget", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ budget: next }),
+      });
+      if (!response.ok) throw new Error();
+    } catch {
+      showToast("Couldn't save your budget. Try again.");
+      return;
+    }
+    setBudget(next);
+    setEditingBudget(false);
+    showToast(next ? "Budget saved" : "Budget removed");
+  }
+
   async function saveCardDates(card: Account, dates: CardDates | null) {
     try {
       const response = await fetch("/api/accounts/card-dates", {
@@ -721,6 +750,10 @@ function SpendLensShell({
   const categories = useMemo(
     () => categoryBreakdown(transactions, month, startDay),
     [transactions, month, startDay],
+  );
+  const foundExpenses = useMemo(
+    () => findFixedExpenses(transactions, today),
+    [transactions, today],
   );
   /** Months with activity, newest first. The month on screen is always included. */
   const monthOptions = useMemo(
@@ -943,6 +976,9 @@ function SpendLensShell({
               onSelectTransaction={setSelectedTransaction}
               today={today}
               onEditCard={setEditingCard}
+              budget={budget}
+              foundExpenses={foundExpenses}
+              onEditBudget={() => setEditingBudget(true)}
               displayName={displayName}
             />
           )}
@@ -1023,6 +1059,15 @@ function SpendLensShell({
             void bankConnected(historyPending)
           }
           onError={showToast}
+        />
+      )}
+      {editingBudget && (
+        <BudgetDialog
+          budget={budget}
+          found={foundExpenses}
+          lastMonth={summary.previousSpending}
+          onClose={() => setEditingBudget(false)}
+          onSave={saveBudget}
         />
       )}
       {editingCard && (
@@ -1404,6 +1449,116 @@ function ConnectFirst({
   );
 }
 
+/** What is left to spend this month, or how far over budget it went. */
+function BudgetCard({
+  budget,
+  transactions,
+  end,
+  today,
+  pending,
+  onEdit,
+}: {
+  budget: Budget;
+  /** The transactions of the month on screen. */
+  transactions: Transaction[];
+  /** The month's last day. */
+  end: string;
+  today: string;
+  pending: number;
+  onEdit: () => void;
+}) {
+  const monthIsOver = end < today;
+  const { fixed, other, left, expenses } = budgetStatus(
+    budget,
+    transactions,
+    monthIsOver,
+  );
+  const over = left < 0;
+  const daysLeft =
+    Math.round((Date.parse(end) - Date.parse(today)) / 86_400_000) + 1;
+  const scale = Math.max(budget.amount, fixed + other);
+  const paidCount = expenses.filter(({ paid }) => paid).length;
+  const total = formatCurrency(budget.amount);
+
+  return (
+    <article className={`card budget-card ${over ? "is-over" : ""}`}>
+      <div>
+        <span className="card-label">
+          {over ? "Over budget by" : monthIsOver ? "Left over" : "Left to spend"}
+        </span>
+        <Money amount={Math.abs(left)} className="hero-money" />
+        <p>
+          {over
+            ? fixed > budget.amount
+              ? `Your fixed expenses alone are more than your ${total} budget.`
+              : monthIsOver || paidCount === expenses.length
+                ? `You spent more than your ${total} budget.`
+                : `That's with the fixed expenses still to come.`
+            : monthIsOver
+              ? `You stayed within your ${total} budget.`
+              : daysLeft === 1
+                ? "Today is the last day of this month."
+                : `About ${formatCurrency(left / daysLeft)} a day for the next ${daysLeft} days.`}
+        </p>
+        {pending > 0 && (
+          <p className="muted small">
+            {`${formatCurrency(pending)} still pending isn't counted yet.`}
+          </p>
+        )}
+      </div>
+      <div className="budget-detail">
+        <span className="budget-bar" aria-hidden="true">
+          <i className="is-fixed" style={{ width: `${(fixed / scale) * 100}%` }} />
+          <i className="is-other" style={{ width: `${(other / scale) * 100}%` }} />
+        </span>
+        <span className="budget-legend">
+          <span>
+            <i className="dot is-fixed" /> Fixed{" "}
+            <strong className="num">{formatCurrency(fixed)}</strong>
+          </span>
+          <span>
+            <i className="dot is-other" /> Everything else{" "}
+            <strong className="num">{formatCurrency(other)}</strong>
+          </span>
+          <span>
+            Budget <strong className="num">{total}</strong>
+          </span>
+        </span>
+        {expenses.length > 0 && (
+          <details className="budget-expenses">
+            <summary>
+              Fixed expenses: {paidCount} of {expenses.length} paid
+              <ChevronDown size={15} aria-hidden="true" />
+            </summary>
+            <ul>
+              {expenses.map((expense, index) => (
+                <li key={index}>
+                  <span>
+                    <strong>{expense.name}</strong>
+                    <small>
+                      {expense.paid
+                        ? `Paid ${shortDate(expense.paid.date)}`
+                        : monthIsOver
+                          ? "No payment seen"
+                          : "Still to come"}
+                    </small>
+                  </span>
+                  <span className="num">
+                    {formatCurrency(expense.paid?.amount ?? expense.amount)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+        <button type="button" className="btn btn-soft btn-sm" onClick={onEdit}>
+          Edit budget
+        </button>
+      </div>
+    </article>
+  );
+}
+
 /** What is left to pay on each card's latest statement, and by when. */
 function CardPayments({
   accounts,
@@ -1532,6 +1687,9 @@ function Overview({
   onSelectTransaction,
   today,
   onEditCard,
+  budget,
+  foundExpenses,
+  onEditBudget,
   displayName,
 }: {
   month: string;
@@ -1547,6 +1705,9 @@ function Overview({
   onSelectTransaction: (transaction: Transaction) => void;
   today: string;
   onEditCard: (card: Account) => void;
+  budget: Budget | null;
+  foundExpenses: FixedExpense[];
+  onEditBudget: () => void;
   displayName: string;
 }) {
   const changeIsDown = summary.changePercent < 0;
@@ -1573,14 +1734,20 @@ function Overview({
   const selectedCategorySummary = selectedCategory
     ? categories.find((category) => category.category === selectedCategory)
     : undefined;
+  const end = monthRange(month, startDay).end;
+  const overBudget =
+    budget !== null &&
+    budgetStatus(budget, monthTransactions, end < today).left < 0;
   const tone =
     monthTransactions.length === 0
       ? `Nothing ${inMonth(month, startDay)} yet.`
-      : kept < 0
-        ? `${monthName(month, startDay)} has been a heavier month.`
-        : changeIsDown
-          ? `${monthName(month, startDay)} is looking good.`
-          : `${monthName(month, startDay)} is on track.`;
+      : overBudget
+        ? `${monthName(month, startDay)} is over budget.`
+        : kept < 0
+          ? `${monthName(month, startDay)} has been a heavier month.`
+          : changeIsDown
+            ? `${monthName(month, startDay)} is looking good.`
+            : `${monthName(month, startDay)} is on track.`;
 
   if (monthTransactions.length === 0 && accounts.length === 0) {
     return (
@@ -1603,6 +1770,16 @@ function Overview({
       </section>
 
       <section className="overview-grid" aria-label="Monthly summary">
+        {budget && (
+          <BudgetCard
+            budget={budget}
+            transactions={monthTransactions}
+            end={end}
+            today={today}
+            pending={pending}
+            onEdit={onEditBudget}
+          />
+        )}
         <article className="card jar-card">
           <svg
             className="jar"
@@ -1696,6 +1873,26 @@ function Overview({
             </button>
           )}
         </aside>
+
+        {!budget && (
+          <article className="card budget-prompt">
+            <div>
+              <h2>Set a monthly budget</h2>
+              <p>
+                {foundExpenses.length > 0
+                  ? `SpendLens found ${foundExpenses.length} monthly ${foundExpenses.length === 1 ? "payment" : "payments"} that could be fixed expenses. Check the list, pick a budget, and see what's left to spend.`
+                  : "Add your fixed expenses, pick a budget, and see what's left to spend."}
+              </p>
+            </div>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={onEditBudget}
+            >
+              Set a budget
+            </button>
+          </article>
+        )}
 
         <CardPayments
           accounts={accounts}
@@ -2907,6 +3104,252 @@ function ConnectModal({
           onError={onError}
         />
       </section>
+    </div>
+  );
+}
+
+type ExpenseRow = { key: number; name: string; amount: string; match?: string };
+
+/** Reads what someone typed, such as "$1,200.50". Null if it isn't an amount. */
+function readAmount(text: string) {
+  const amount = Number(text.replace(/[$,\s]/g, ""));
+  return amount > 0 ? Math.round(amount * 100) / 100 : null;
+}
+
+/** Starts from the expenses SpendLens found. Nothing counts until it's saved. */
+function BudgetDialog({
+  budget,
+  found,
+  lastMonth,
+  onClose,
+  onSave,
+}: {
+  budget: Budget | null;
+  found: FixedExpense[];
+  /** What was spent the month before. */
+  lastMonth: number;
+  onClose: () => void;
+  onSave: (budget: Budget | null) => Promise<void>;
+}) {
+  const [amount, setAmount] = useState(budget ? String(budget.amount) : "");
+  const [rows, setRows] = useState<ExpenseRow[]>(() =>
+    (budget?.fixedExpenses ?? found).map((expense, key) => ({
+      ...expense,
+      key,
+      amount: expense.amount.toFixed(2),
+    })),
+  );
+  const nextKey = useRef(rows.length);
+  const [busy, setBusy] = useState(false);
+  const amountRef = useRef<HTMLInputElement>(null);
+  const close = useCallback(() => {
+    if (!busy) onClose();
+  }, [busy, onClose]);
+  useEscape(close);
+  useEffect(() => amountRef.current?.focus(), []);
+
+  // An empty row someone added by mistake shouldn't stop them saving.
+  const filled = rows.filter((row) => row.name.trim() || row.amount.trim());
+  const expenses = filled.map(({ name, amount: text, match }) => ({
+    name: name.trim(),
+    amount: readAmount(text),
+    match,
+  }));
+  const total = readAmount(amount);
+  const fixed = expenses.reduce((sum, item) => sum + (item.amount ?? 0), 0);
+  const complete = expenses.every((item) => item.name && item.amount);
+  const alsoFound = budget
+    ? newFixedExpenses(
+        found,
+        rows.map((row) => ({ ...row, amount: readAmount(row.amount) ?? 0 })),
+      )
+    : [];
+
+  function addRow(expense?: FixedExpense) {
+    const key = nextKey.current;
+    nextKey.current += 1;
+    setRows((current) => [
+      ...current,
+      {
+        key,
+        name: expense?.name ?? "",
+        amount: expense?.amount.toFixed(2) ?? "",
+        match: expense?.match,
+      },
+    ]);
+  }
+
+  function changeRow(key: number, change: Partial<ExpenseRow>) {
+    setRows((current) =>
+      current.map((row) => (row.key === key ? { ...row, ...change } : row)),
+    );
+  }
+
+  async function save(next: Budget | null) {
+    setBusy(true);
+    await onSave(next);
+    setBusy(false);
+  }
+
+  return (
+    <div className="modal-layer" role="presentation">
+      <button
+        type="button"
+        className="scrim"
+        onClick={close}
+        aria-label="Close"
+        tabIndex={-1}
+      />
+      <form
+        className="modal budget-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="budget-title"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!total || !complete) return;
+          void save({
+            amount: total,
+            fixedExpenses: expenses.map((item) => ({
+              ...item,
+              amount: item.amount!,
+            })),
+          });
+        }}
+      >
+        <div className="modal-header">
+          <div>
+            <h2 id="budget-title">{budget ? "Edit budget" : "Set a budget"}</h2>
+            <p>It covers everything you spend in a month, bills included.</p>
+          </div>
+          <button
+            type="button"
+            className="icon-button"
+            onClick={close}
+            aria-label="Close"
+          >
+            <X size={19} />
+          </button>
+        </div>
+        <label className="budget-total">
+          <span>
+            <strong>Monthly budget</strong>
+            {lastMonth > 0 && (
+              <small>{`You spent ${formatCurrency(lastMonth)} the month before.`}</small>
+            )}
+          </span>
+          <input
+            ref={amountRef}
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder="0.00"
+            value={amount}
+            onChange={(event) => setAmount(event.target.value)}
+          />
+        </label>
+
+        <h3>Fixed expenses</h3>
+        <p className="muted small">
+          {!budget && found.length > 0
+            ? "SpendLens found these monthly payments. Rename or change them, and remove any that aren't fixed."
+            : "Things you pay every month, such as rent or your phone."}
+        </p>
+        <ul className="expense-rows">
+          {rows.map((row) => (
+            <li key={row.key}>
+              <input
+                aria-label="Expense name"
+                placeholder="Name"
+                maxLength={60}
+                autoComplete="off"
+                value={row.name}
+                onChange={(event) =>
+                  changeRow(row.key, { name: event.target.value })
+                }
+              />
+              <input
+                aria-label={`Amount for ${row.name || "this expense"}`}
+                inputMode="decimal"
+                placeholder="0.00"
+                autoComplete="off"
+                value={row.amount}
+                onChange={(event) =>
+                  changeRow(row.key, { amount: event.target.value })
+                }
+              />
+              <button
+                type="button"
+                className="icon-button"
+                aria-label={`Remove ${row.name || "this expense"}`}
+                onClick={() =>
+                  setRows((current) =>
+                    current.filter(({ key }) => key !== row.key),
+                  )
+                }
+              >
+                <X size={17} />
+              </button>
+            </li>
+          ))}
+        </ul>
+        {rows.length < MAX_FIXED_EXPENSES && (
+          <button
+            type="button"
+            className="btn btn-soft btn-sm"
+            onClick={() => addRow()}
+          >
+            <Plus size={15} /> Add an expense
+          </button>
+        )}
+        {alsoFound.length > 0 && rows.length < MAX_FIXED_EXPENSES && (
+          <div className="also-found">
+            <p className="muted small">Also found in your transactions:</p>
+            <div className="chip-wrap">
+              {alsoFound.map((expense, index) => (
+                <button
+                  type="button"
+                  className="chip"
+                  key={index}
+                  onClick={() => addRow(expense)}
+                >
+                  <Plus size={14} aria-hidden="true" /> {expense.name}{" "}
+                  {formatCurrency(expense.amount)}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <p className="budget-sum" aria-live="polite">
+          {!complete
+            ? "Every expense needs a name and an amount."
+            : !total
+              ? `Fixed expenses come to ${formatCurrency(fixed)}.`
+              : total >= fixed
+                ? `After ${formatCurrency(fixed)} of fixed expenses, you'd have ${formatCurrency(total - fixed)} for everything else.`
+                : `Fixed expenses are already ${formatCurrency(fixed - total)} over this budget.`}
+        </p>
+        <div className="confirm-actions">
+          {budget && (
+            <button
+              type="button"
+              className="btn btn-soft"
+              disabled={busy}
+              onClick={() => void save(null)}
+            >
+              Remove budget
+            </button>
+          )}
+          <button
+            type="submit"
+            className="btn btn-primary"
+            disabled={busy || !total || !complete}
+          >
+            {busy ? "Saving…" : budget ? "Save budget" : "Confirm and save"}
+          </button>
+        </div>
+      </form>
     </div>
   );
 }
