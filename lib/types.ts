@@ -1,3 +1,5 @@
+import type { CardDates } from "./statements";
+
 export type AccountType = "chequing" | "savings" | "credit" | "loan";
 
 export type Account = {
@@ -14,6 +16,8 @@ export type Account = {
   lastSynced: string;
   /** The bank wants the user to sign in again before it will share updates. */
   needsReconnect?: boolean;
+  /** For cards, once someone has added them. */
+  cardDates?: CardDates;
 };
 
 export type TransactionStatus = "posted" | "pending";

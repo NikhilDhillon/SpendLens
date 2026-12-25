@@ -40,6 +40,7 @@ export async function GET() {
         color: account.color,
         lastSynced: relativeTime(account.last_synced_at),
         needsReconnect: reconnectItems.has(account.plaid_item_id),
+        cardDates: user.cardDates[account.id],
       })),
       transactions: transactionRows.map((transaction) => ({
         id: transaction.id,
