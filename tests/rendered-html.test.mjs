@@ -73,7 +73,7 @@ test("keeps accounts and data behind Supabase sign-in", async () => {
 });
 
 test("keeps the Supabase secret key out of browser code", async () => {
-  const dist = new URL("dist/client/", projectRoot);
+  const dist = new URL(".next/static/", projectRoot);
   const files = (await readdir(dist, { recursive: true })).filter((file) =>
     file.endsWith(".js"),
   );
@@ -144,7 +144,7 @@ test("saves the AI switch and checks it before calling the model", async () => {
 });
 
 test("keeps Ask SpendLens out of the production build", async () => {
-  const dist = new URL("dist/client/", projectRoot);
+  const dist = new URL(".next/static/", projectRoot);
   const files = (await readdir(dist, { recursive: true })).filter((file) =>
     file.endsWith(".js"),
   );
