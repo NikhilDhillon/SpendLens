@@ -68,8 +68,18 @@ Before other people sign up:
   - Reset password:
     `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery`
 
-The app talks to Supabase over HTTPS because OpenAI Sites does not support raw
-Postgres connections.
+The app talks to Supabase over HTTPS, so the host does not need a direct Postgres
+connection.
+
+## Deploying to Vercel
+
+1. Run `vercel login`, then `vercel link` in this folder.
+2. Add `SUPABASE_URL` and `SUPABASE_SECRET_KEY` to the project's **Production**
+   environment variables, and mark the key as sensitive. Without a `PLAID_ENV`,
+   the site uses simulated banks.
+3. Run `vercel deploy --prod`.
+4. In Supabase, set the Site URL to the live address and allow
+   `https://<your site>/auth/confirm**` as a redirect URL.
 
 ## Connecting real banks
 
