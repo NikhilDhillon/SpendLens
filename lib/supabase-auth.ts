@@ -13,7 +13,7 @@ export function createAuthClient(requestHeaders: Headers, store: CookieStore) {
   }
   // Lets Supabase limit attempts per visitor instead of per server. It needs
   // "IP address forwarding" to be on in the project's Auth rate limits.
-  const ip = requestHeaders.get("cf-connecting-ip");
+  const ip = requestHeaders.get("x-vercel-forwarded-for");
   return createServerClient(process.env.SUPABASE_URL, process.env.SUPABASE_SECRET_KEY, {
     cookieOptions: {
       httpOnly: true,
