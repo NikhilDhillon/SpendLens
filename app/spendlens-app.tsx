@@ -449,7 +449,7 @@ function SpendLensShell({
   const [toast, setToast] = useState<string | null>(null);
   const [theme, setTheme] = useState<Theme>(readStoredTheme);
   const [displayName, setDisplayName] = useState(
-    initialDisplayName.split(" ")[0] || "Nikhil",
+    initialDisplayName.split(" ")[0],
   );
   const [fullName, setFullName] = useState(initialDisplayName);
   /** Null until the saved setting has loaded. */
@@ -474,7 +474,7 @@ function SpendLensShell({
   }, []);
 
   const applyFinancialData = useCallback((payload: FinancialData) => {
-    setDisplayName(payload.user.displayName.split(" ")[0] || "Nikhil");
+    setDisplayName(payload.user.displayName.split(" ")[0]);
     setFullName(payload.user.displayName);
     setAccounts(payload.accounts);
     setTransactions(payload.transactions);
