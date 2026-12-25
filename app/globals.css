@@ -803,8 +803,8 @@ h1, h2, h3, p { margin: 0; }
 .sheet-details .statement { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; font-weight: 500; }
 .sheet-category { display: flex; flex-direction: column; gap: 10px; }
 .chip-wrap { display: flex; flex-wrap: wrap; gap: 8px; }
-.excluded-note { display: flex; gap: 10px; padding: 14px 16px; border-radius: 18px; background: var(--warn-soft); color: var(--warn); }
-.excluded-note p { color: var(--ink-2); font-size: 14px; }
+.count-transfer { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; border-radius: 20px; background: var(--sunk); }
+.count-transfer p { margin-top: 2px; color: var(--ink-2); font-size: 14px; }
 
 .toast {
   position: fixed; left: 50%; bottom: 28px; z-index: var(--z-toast); transform: translateX(-50%);

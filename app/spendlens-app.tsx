@@ -931,7 +931,8 @@ function SpendLensShell({
             (account) => account.id === selectedTransaction.accountId,
           )}
           onClose={() => setSelectedTransaction(null)}
-          onUpdateCategory={updateCategory}
+          transactions={transactions}
+          onUpdateCategory={(id, category) => void updateCategory(id, category)}
         />
       )}
       {toastMessage}
@@ -2682,13 +2683,86 @@ function DisconnectDialog({
   );
 }
 
+/** Lets a transfer count towards totals, such as rent paid by e-transfer. */
+function CountTransfer({
+  transaction,
+  transactions,
+  onUpdateCategory,
+}: {
+  transaction: Transaction;
+  transactions: Transaction[];
+  onUpdateCategory: (transactionId: string, category: string) => void;
+}) {
+  const received = transaction.amount > 0;
+  const counted = !transaction.excluded;
+  // Turning it off and on again brings back the same category.
+  const [lastCategory, setLastCategory] = useState(
+    transaction.category === "Transfer"
+      ? received
+        ? "Income"
+        : "Misc"
+      : transaction.category,
+  );
+  const source = transactions.find(({ id }) => id === transaction.countedFrom);
+  const repeats = transactions.filter(
+    ({ countedFrom }) => countedFrom === transaction.id,
+  ).length;
+
+  return (
+    <div className="count-transfer">
+      <div>
+        <strong id="count-transfer-label">
+          Count as {received ? "income" : "spending"}
+        </strong>
+        <p id="count-transfer-hint">
+          {!counted
+            ? "Transfers are left out of your totals, in case the money only moved between your own accounts."
+            : source
+              ? `Counted automatically, like the one on ${dayLabel(source.date)}. Turning this off only changes this one.`
+              : repeats > 0
+                ? `${repeats} matching monthly ${repeats === 1 ? "transfer counts" : "transfers count"} too. New ones for the same amount will as well.`
+                : "New monthly transfers for the same amount will count too."}
+        </p>
+      </div>
+      <label className="toggle">
+        <input
+          type="checkbox"
+          role="switch"
+          checked={counted}
+          aria-labelledby="count-transfer-label"
+          aria-describedby="count-transfer-hint"
+          onChange={() => {
+            if (counted) setLastCategory(transaction.category);
+            onUpdateCategory(
+              transaction.id,
+              counted ? "Transfer" : lastCategory,
+            );
+          }}
+        />
+        <span aria-hidden="true" />
+      </label>
+    </div>
+  );
+}
+
+function dayLabel(date: string) {
+  return new Intl.DateTimeFormat("en-CA", {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${date}T12:00:00Z`));
+}
+
 function TransactionDrawer({
   transaction,
+  transactions,
   account,
   onClose,
   onUpdateCategory,
 }: {
   transaction: Transaction;
+  transactions: Transaction[];
   account?: Account;
   onClose: () => void;
   onUpdateCategory: (transactionId: string, category: string) => void;
@@ -2761,6 +2835,13 @@ function TransactionDrawer({
             <dd className="statement">{transaction.description}</dd>
           </div>
         </dl>
+        {(transaction.transfer || transaction.excluded) && (
+          <CountTransfer
+            transaction={transaction}
+            transactions={transactions}
+            onUpdateCategory={onUpdateCategory}
+          />
+        )}
         <div className="sheet-category">
           <span className="card-label" id="sheet-category-label">
             Category
@@ -2791,15 +2872,6 @@ function TransactionDrawer({
             Saved to your account straight away. Totals on Overview update too.
           </p>
         </div>
-        {transaction.excluded && (
-          <div className="excluded-note">
-            <RefreshCw size={17} aria-hidden="true" />
-            <p>
-              This looks like an internal transfer, so it is excluded from
-              spending totals.
-            </p>
-          </div>
-        )}
       </aside>
     </div>
   );
