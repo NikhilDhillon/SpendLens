@@ -944,7 +944,7 @@ h1, h2, h3, p { margin: 0; }
   :root:not([data-theme="light"]) .tabbar button:focus-visible { outline-color: var(--plum); }
 }
 
-@media (max-width: 430px) {
+@media (max-width: 480px) {
   .month-long { display: none; }
   .month-short { display: inline; }
 }
