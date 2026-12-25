@@ -45,7 +45,7 @@ are not stored in this repository.
 ## Setting up Supabase
 
 1. Create a project at [supabase.com](https://supabase.com).
-2. In **SQL Editor**, run `supabase/migrations/20261223000000_initial.sql` once.
+2. In **SQL Editor**, run each file in `supabase/migrations` once, oldest first.
 3. From **Project Settings > API Keys**, copy the project URL and a **secret**
    key (`sb_secret_...`) into `SUPABASE_URL` and `SUPABASE_SECRET_KEY` in
    `.env.local`. Never use a `NEXT_PUBLIC_` prefix or commit them.
