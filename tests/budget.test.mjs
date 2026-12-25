@@ -92,6 +92,19 @@ test("uses each payment for one fixed expense only", () => {
   assert.equal(status.fixed, 20);
 });
 
+test("prefers a bill over a purchase that cost the same", () => {
+  const status = budgetStatus(
+    { amount: 100, fixedExpenses: [{ name: "Photo app", amount: 3.35 }] },
+    [
+      spend("2026-12-22", "Corner Store", 3.35),
+      spend("2026-12-15", "App Shop", 3.35, { category: "Subscriptions" }),
+    ],
+    false,
+  );
+  assert.equal(status.expenses[0].paid.date, "2026-12-15");
+  assert.equal(status.other, 3.35);
+});
+
 test("recognises added expenses by name or exact amount", () => {
   const paid = (item) =>
     budgetStatus({ amount: 100, fixedExpenses: [phone] }, [item], false)
@@ -99,6 +112,7 @@ test("recognises added expenses by name or exact amount", () => {
   assert.ok(paid(spend("2026-12-05", "Maple Phone Co", 56)));
   assert.ok(paid(spend("2026-12-05", "Maple Mobile", 50)));
   assert.ok(!paid(spend("2026-12-05", "Maple Mobile", 51)));
+  assert.ok(!paid(spend("2026-12-05", "Market", 50, { category: "Groceries" })));
   assert.ok(!paid(spend("2026-12-05", "Phone", 50, { status: "pending" })));
   assert.ok(!paid(spend("2026-12-05", "Phone", 50, { excluded: true })));
 });

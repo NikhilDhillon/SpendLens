@@ -62,8 +62,13 @@ export function budgetStatus(
           difference: Math.abs(-item.amount - expense.amount),
         })),
     )
-    // The closest amounts are paired up first.
-    .sort((a, b) => a.difference - b.difference);
+    // The closest amounts are paired up first. When several are equally close,
+    // a bill is likelier than a purchase that happened to cost the same.
+    .sort(
+      (a, b) =>
+        a.difference - b.difference ||
+        Number(BILLS.has(b.item.category)) - Number(BILLS.has(a.item.category)),
+    );
   const paid = new Map<number, Spending>();
   const used = new Set<Spending>();
   for (const { index, item } of pairs) {
@@ -166,7 +171,10 @@ function paysFor(item: Spending, expense: FixedExpense) {
   const named =
     name.length >= 3 &&
     `${item.merchant} ${item.description}`.toLowerCase().includes(name);
-  return (named && close) || cents(paid) === cents(expense.amount);
+  // A grocery trip can easily cost the same as a bill.
+  const sameAmount =
+    cents(paid) === cents(expense.amount) && !EVERYDAY.has(item.category);
+  return (named && close) || sameAmount;
 }
 
 function isSpending({ amount, status, excluded }: Spending) {
