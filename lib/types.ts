@@ -28,6 +28,10 @@ export type Transaction = {
   amount: number;
   status: TransactionStatus;
   excluded?: boolean;
+  /** A transfer, which only counts once someone says it should. */
+  transfer?: boolean;
+  /** The id of the transfer whose choice made this one count too. */
+  countedFrom?: string;
   logoText: string;
   logoColor: string;
 };

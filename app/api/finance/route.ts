@@ -51,6 +51,8 @@ export async function GET() {
         amount: transaction.amount,
         status: transaction.status,
         excluded: transaction.excluded,
+        transfer: transaction.transfer,
+        countedFrom: transaction.counted_from ?? undefined,
         logoText: transaction.logo_text,
         logoColor: transaction.logo_color,
       })),
