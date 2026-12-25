@@ -1218,6 +1218,30 @@ function TabBar({
 
 /* ---------- overview ---------- */
 
+/** Shown on any page that has nothing to show until a bank is connected. */
+function ConnectFirst({
+  title,
+  onConnect,
+  children,
+}: {
+  title: string;
+  onConnect: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="empty-hero card">
+      <span className="empty-hero-art" aria-hidden="true">
+        <Plus size={28} />
+      </span>
+      <h1>{title}</h1>
+      <p>{children}</p>
+      <button type="button" className="btn btn-primary btn-lg" onClick={onConnect}>
+        <Plus size={18} /> Connect your first account
+      </button>
+    </section>
+  );
+}
+
 function Overview({
   month,
   summary,
@@ -1279,19 +1303,10 @@ function Overview({
   if (monthTransactions.length === 0 && accounts.length === 0) {
     return (
       <div className="overview">
-        <section className="empty-hero card">
-          <span className="empty-hero-art" aria-hidden="true">
-            <Plus size={28} />
-          </span>
-          <h1>Good morning, {displayName}</h1>
-          <p>
-            Connect a bank or card and SpendLens will show where your money
-            goes, month by month.
-          </p>
-          <button type="button" className="btn btn-primary btn-lg" onClick={onConnect}>
-            <Plus size={18} /> Connect your first account
-          </button>
-        </section>
+        <ConnectFirst title={`Good morning, ${displayName}`} onConnect={onConnect}>
+          Connect a bank or card and SpendLens will show where your money goes,
+          month by month.
+        </ConnectFirst>
       </div>
     );
   }
