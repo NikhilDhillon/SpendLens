@@ -1378,7 +1378,7 @@ function Overview({
           )}
           {pending > 0 && (
             <p className="muted small">
-              {formatCurrency(pending)} still pending isn&apos;t counted yet.
+              {`${formatCurrency(pending)} still pending isn't counted yet.`}
             </p>
           )}
           <div className="spent-balance">
