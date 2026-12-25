@@ -1,4 +1,3 @@
-import { env } from "cloudflare:workers";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "./types";
 
@@ -7,7 +6,7 @@ const PAGE_SIZE = 1000;
 
 export function missingSupabaseSettings() {
   return (["SUPABASE_URL", "SUPABASE_SECRET_KEY"] as const).filter(
-    (name) => !env[name],
+    (name) => !process.env[name],
   );
 }
 
@@ -17,10 +16,10 @@ export function missingSupabaseSettings() {
  * query must filter by the signed-in user's id.
  */
 export function getDb() {
-  if (!env.SUPABASE_URL || !env.SUPABASE_SECRET_KEY) {
+  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SECRET_KEY) {
     throw new Error("Supabase is not configured");
   }
-  return createClient<Database>(env.SUPABASE_URL, env.SUPABASE_SECRET_KEY, {
+  return createClient<Database>(process.env.SUPABASE_URL, process.env.SUPABASE_SECRET_KEY, {
     auth: {
       persistSession: false,
       autoRefreshToken: false,
