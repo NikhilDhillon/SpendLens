@@ -177,11 +177,18 @@ test("keeps demo data and real banks apart", async () => {
 
   assert.match(bankMode, /\|\| "sandbox"/);
   assert.match(plaid, /PlaidEnvironments\[plaidEnvironment\(\)\]/);
-  assert.ok(
-    seed.indexOf("if (usesRealBanks())") < seed.indexOf("demoAccounts.map"),
+  const profile = seed.slice(
+    seed.indexOf("function ensureProfile"),
+    seed.indexOf("function addSampleData"),
   );
+  assert.ok(profile.length > 0);
+  assert.doesNotMatch(profile, /demoAccounts|demoTransactions/);
   assert.match(demoConnect, /if \(usesRealBanks\(\)\)/);
-  assert.match(dashboard, /realBanks \? \[\] : demoAccounts/);
+  assert.match(seed, /if \(usesRealBanks\(\)\) \{\s+throw/);
+  // New accounts start empty and are asked to connect a bank.
+  assert.doesNotMatch(dashboard, /demoAccounts|demoTransactions/);
+  assert.match(dashboard, /payload\.connections\.length === 0/);
+  assert.match(dashboard, /!realBanks &&\s+demoInstitutions\.map/);
   // The connection is saved before the first import, which can fail.
   assert.ok(
     exchange.indexOf('from("plaid_items").insert(') <
