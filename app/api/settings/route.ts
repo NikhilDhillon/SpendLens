@@ -2,13 +2,29 @@ import { z } from "zod";
 import { getDb, run } from "@/db";
 import { ensureProfile } from "@/db/seed";
 import { requireApiUser } from "@/lib/auth";
+import { LAST_START_DAY } from "@/lib/months";
+import { getAuth } from "@/lib/supabase-auth";
 
-const payloadSchema = z.object({ aiEnabled: z.boolean() });
+const payloadSchema = z.union([
+  z.object({ aiEnabled: z.boolean() }),
+  z.object({ monthStartDay: z.number().int().min(1).max(LAST_START_DAY) }),
+]);
 
 export async function POST(request: Request) {
   try {
     const user = await requireApiUser();
     const payload = payloadSchema.parse(await request.json());
+
+    if ("monthStartDay" in payload) {
+      // Kept with their sign-in, so it follows them to every device.
+      const auth = await getAuth();
+      const { error } = await auth.updateUser({
+        data: { month_start_day: payload.monthStartDay },
+      });
+      if (error) throw error;
+      return Response.json({ monthStartDay: payload.monthStartDay });
+    }
+
     await ensureProfile(user);
     const saved = await run(
       getDb()
