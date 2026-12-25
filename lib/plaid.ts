@@ -1,4 +1,3 @@
-import { env } from "cloudflare:workers";
 import {
   Configuration,
   CountryCode,
@@ -13,7 +12,7 @@ import type { SyncedTransaction } from "@/db/types";
 import { plaidEnvironment } from "@/lib/bank-mode";
 
 export function hasPlaidKeys() {
-  return Boolean(env.PLAID_CLIENT_ID && env.PLAID_SECRET);
+  return Boolean(process.env.PLAID_CLIENT_ID && process.env.PLAID_SECRET);
 }
 
 /**
@@ -22,9 +21,9 @@ export function hasPlaidKeys() {
  */
 export function missingPlaidSettings() {
   const missing: string[] = [];
-  if (!env.PLAID_CLIENT_ID) missing.push("PLAID_CLIENT_ID");
-  if (!env.PLAID_SECRET) missing.push("PLAID_SECRET");
-  if ((env.TOKEN_ENCRYPTION_KEY ?? "").length < 24) {
+  if (!process.env.PLAID_CLIENT_ID) missing.push("PLAID_CLIENT_ID");
+  if (!process.env.PLAID_SECRET) missing.push("PLAID_SECRET");
+  if ((process.env.TOKEN_ENCRYPTION_KEY ?? "").length < 24) {
     missing.push("TOKEN_ENCRYPTION_KEY (at least 24 characters)");
   }
   return missing;
@@ -72,7 +71,7 @@ export function needsReconnect(error: unknown) {
 }
 
 export function getPlaidClient() {
-  if (!env.PLAID_CLIENT_ID || !env.PLAID_SECRET) {
+  if (!process.env.PLAID_CLIENT_ID || !process.env.PLAID_SECRET) {
     throw new Error("Plaid credentials are not configured");
   }
 
@@ -81,8 +80,8 @@ export function getPlaidClient() {
       basePath: PlaidEnvironments[plaidEnvironment()],
       baseOptions: {
         headers: {
-          "PLAID-CLIENT-ID": env.PLAID_CLIENT_ID,
-          "PLAID-SECRET": env.PLAID_SECRET,
+          "PLAID-CLIENT-ID": process.env.PLAID_CLIENT_ID,
+          "PLAID-SECRET": process.env.PLAID_SECRET,
           "Plaid-Version": "2020-09-14",
         },
       },
@@ -110,7 +109,7 @@ export async function createPlaidLinkToken(
     request.products = [Products.Transactions];
     request.transactions = { days_requested: 730 };
   }
-  if (env.PLAID_WEBHOOK_URL) request.webhook = env.PLAID_WEBHOOK_URL;
+  if (process.env.PLAID_WEBHOOK_URL) request.webhook = process.env.PLAID_WEBHOOK_URL;
 
   const response = await client.linkTokenCreate(request);
   return response.data.link_token;
