@@ -41,6 +41,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import {
+  type Ref,
   createContext,
   FormEvent,
   useCallback,
@@ -82,6 +83,12 @@ import {
   ordinal,
   previousMonth,
 } from "@/lib/months";
+import {
+  latestStatement,
+  suggestClosingDay,
+  type CardDates,
+  type Statement,
+} from "@/lib/statements";
 import type { Account, AccountType, Transaction } from "@/lib/types";
 
 type View = "overview" | "transactions" | "accounts" | "ask" | "settings";
@@ -185,6 +192,16 @@ function latestMonth(transactions: Transaction[], startDay: number) {
 }
 
 /* ---------- small display helpers (presentation only) ---------- */
+
+/** Today on this device, as YYYY-MM-DD. */
+function localDate() {
+  const now = new Date();
+  return [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, "0"),
+    String(now.getDate()).padStart(2, "0"),
+  ].join("-");
+}
 
 function shortDate(date: string) {
   return new Intl.DateTimeFormat("en-CA", {
@@ -447,7 +464,7 @@ export function SpendLensApp({ realBanks, ...props }: SpendLensAppProps) {
 
 function SpendLensShell({
   initialDisplayName = "",
-  today,
+  today: initialToday,
   initialMonthStartDay,
   email,
 }: Omit<SpendLensAppProps, "realBanks">) {
@@ -456,6 +473,8 @@ function SpendLensShell({
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   /** Once someone picks a month, new data must not move them off it. */
   const [pickedMonth, setPickedMonth] = useState<string | null>(null);
+  /** Starts as the server's date, then follows this device's. */
+  const [today, setToday] = useState(initialToday);
   const [startDay, setStartDay] = useState(initialMonthStartDay);
   const [savingStartDay, setSavingStartDay] = useState(false);
   const month = useMemo(
@@ -482,6 +501,7 @@ function SpendLensShell({
   const [pendingDisconnect, setPendingDisconnect] = useState<Account | null>(
     null,
   );
+  const [editingCard, setEditingCard] = useState<Account | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [theme, setTheme] = useState<Theme>(readStoredTheme);
@@ -513,6 +533,7 @@ function SpendLensShell({
   const applyFinancialData = useCallback((payload: FinancialData) => {
     setDisplayName(payload.user.displayName.split(" ")[0]);
     setFullName(payload.user.displayName);
+    setToday(localDate());
     setAccounts(payload.accounts);
     setTransactions(payload.transactions);
     setSelectedTransaction(
@@ -633,6 +654,29 @@ function SpendLensShell({
     } finally {
       setSavingStartDay(false);
     }
+  }
+
+  async function saveCardDates(card: Account, dates: CardDates | null) {
+    try {
+      const response = await fetch("/api/accounts/card-dates", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ accountId: card.id, dates }),
+      });
+      if (!response.ok) throw new Error();
+    } catch {
+      showToast("Couldn't save those dates. Try again.");
+      return;
+    }
+    setAccounts((current) =>
+      current.map((account) =>
+        account.id === card.id
+          ? { ...account, cardDates: dates ?? undefined }
+          : account,
+      ),
+    );
+    setEditingCard(null);
+    showToast(dates ? `${card.name} dates saved` : `${card.name} dates removed`);
   }
 
   async function syncAccounts() {
@@ -897,6 +941,8 @@ function SpendLensShell({
               onConnect={() => setShowConnect(true)}
               onCategorySelect={showCategoryTransactions}
               onSelectTransaction={setSelectedTransaction}
+              today={today}
+              onEditCard={setEditingCard}
               displayName={displayName}
             />
           )}
@@ -977,6 +1023,14 @@ function SpendLensShell({
             void bankConnected(historyPending)
           }
           onError={showToast}
+        />
+      )}
+      {editingCard && (
+        <CardDatesDialog
+          card={editingCard}
+          suggestedClose={suggestClosingDay(editingCard, transactions, today)}
+          onClose={() => setEditingCard(null)}
+          onSave={(dates) => saveCardDates(editingCard, dates)}
         />
       )}
       {pendingDisconnect && (
@@ -1350,6 +1404,120 @@ function ConnectFirst({
   );
 }
 
+/** What is left to pay on each card's latest statement, and by when. */
+function CardPayments({
+  accounts,
+  transactions,
+  today,
+  onEdit,
+}: {
+  accounts: Account[];
+  transactions: Transaction[];
+  today: string;
+  onEdit: (card: Account) => void;
+}) {
+  const cards = accounts
+    .filter(({ type }) => type === "credit")
+    .map((card) => ({
+      card,
+      statement:
+        card.cardDates &&
+        latestStatement(card, transactions, card.cardDates, today),
+    }))
+    // Whatever needs paying soonest comes first.
+    .sort((a, b) => paymentOrder(a.statement) - paymentOrder(b.statement));
+  if (cards.length === 0) return null;
+
+  return (
+    <article className="card payments-card">
+      <div className="card-head">
+        <div>
+          <h2>Card payments</h2>
+          <p>What&apos;s left to pay on your latest statements.</p>
+        </div>
+      </div>
+      <ul className="payment-list">
+        {cards.map(({ card, statement }) => (
+          <li key={card.id}>
+            <button
+              type="button"
+              className="payment-row"
+              title="Change this card's dates"
+              onClick={() => onEdit(card)}
+            >
+              <span
+                className="institution-logo"
+                style={{ background: card.color }}
+                aria-hidden="true"
+              >
+                {card.institutionShort}
+              </span>
+              <span className="payment-name">
+                <strong>
+                  {card.name} ••{card.mask}
+                </strong>
+                <span>{paymentDetail(statement)}</span>
+              </span>
+              {statement ? (
+                <span className="payment-left">
+                  {statement.left > 0 && (
+                    <strong className="num">
+                      {formatCurrency(statement.left)}
+                    </strong>
+                  )}
+                  <PaymentBadge statement={statement} />
+                </span>
+              ) : (
+                <span className="btn btn-soft btn-sm">Add dates</span>
+              )}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </article>
+  );
+}
+
+function paymentOrder(statement: Statement | undefined) {
+  if (!statement) return 2000;
+  return statement.left > 0 ? statement.daysLeft : 1000;
+}
+
+function paymentDetail(statement: Statement | undefined) {
+  if (!statement) return "Add its dates to see what's due and when";
+  const { balance, left, daysLeft, dueOn, nextCloseOn } = statement;
+  const next = `Next statement closes ${shortDate(nextCloseOn)}`;
+  if (balance === 0) return next;
+  if (left === 0) return `${formatCurrency(balance)} paid. ${next}`;
+  const ofTotal =
+    left < balance ? `, ${formatCurrency(balance - left)} already paid` : "";
+  return daysLeft < 0
+    ? `Was due ${shortDate(dueOn)}. No full payment seen yet`
+    : `Due ${shortDate(dueOn)}${ofTotal}`;
+}
+
+function PaymentBadge({ statement }: { statement: Statement }) {
+  const { balance, left, daysLeft } = statement;
+  if (left === 0) {
+    return (
+      <span className="badge badge-good">
+        {balance === 0 ? "Nothing due" : "Paid"}
+      </span>
+    );
+  }
+  const label =
+    daysLeft < 0
+      ? "Past due"
+      : daysLeft === 0
+        ? "Due today"
+        : daysLeft === 1
+          ? "Due tomorrow"
+          : `${daysLeft} days left`;
+  return (
+    <span className={`badge ${daysLeft <= 5 ? "badge-warn" : ""}`}>{label}</span>
+  );
+}
+
 function Overview({
   month,
   startDay,
@@ -1362,6 +1530,8 @@ function Overview({
   onConnect,
   onCategorySelect,
   onSelectTransaction,
+  today,
+  onEditCard,
   displayName,
 }: {
   month: string;
@@ -1375,6 +1545,8 @@ function Overview({
   onConnect: () => void;
   onCategorySelect: (category: string) => void;
   onSelectTransaction: (transaction: Transaction) => void;
+  today: string;
+  onEditCard: (card: Account) => void;
   displayName: string;
 }) {
   const changeIsDown = summary.changePercent < 0;
@@ -1524,6 +1696,13 @@ function Overview({
             </button>
           )}
         </aside>
+
+        <CardPayments
+          accounts={accounts}
+          transactions={transactions}
+          today={today}
+          onEdit={onEditCard}
+        />
 
         <article
           className={`card categories-card ${selectedCategory ? "is-focused" : ""}`}
@@ -2729,6 +2908,143 @@ function ConnectModal({
         />
       </section>
     </div>
+  );
+}
+
+function CardDatesDialog({
+  card,
+  suggestedClose,
+  onClose,
+  onSave,
+}: {
+  card: Account;
+  /** Worked out from past payments, when it's clear. */
+  suggestedClose: number | undefined;
+  onClose: () => void;
+  onSave: (dates: CardDates | null) => Promise<void>;
+}) {
+  const [closes, setCloses] = useState(card.cardDates?.closes ?? suggestedClose);
+  const [due, setDue] = useState(card.cardDates?.due);
+  const [busy, setBusy] = useState(false);
+  const firstRef = useRef<HTMLSelectElement>(null);
+  const close = useCallback(() => {
+    if (!busy) onClose();
+  }, [busy, onClose]);
+  useEscape(close);
+  useEffect(() => firstRef.current?.focus(), []);
+
+  async function save(dates: CardDates | null) {
+    setBusy(true);
+    await onSave(dates);
+    setBusy(false);
+  }
+
+  return (
+    <div className="modal-layer" role="presentation">
+      <button
+        type="button"
+        className="scrim"
+        onClick={close}
+        aria-label="Close"
+        tabIndex={-1}
+      />
+      <form
+        className="modal card-dates-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="card-dates-title"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (closes && due) void save({ closes, due });
+        }}
+      >
+        <div className="modal-header">
+          <div>
+            <h2 id="card-dates-title">{card.name} dates</h2>
+            <p>You&apos;ll find both on any statement for this card.</p>
+          </div>
+          <button
+            type="button"
+            className="icon-button"
+            onClick={close}
+            aria-label="Close"
+          >
+            <X size={19} />
+          </button>
+        </div>
+        <DayField
+          label="Statement closes on"
+          hint={
+            suggestedClose && closes === suggestedClose
+              ? "Worked out from your past payments. Check it's right."
+              : undefined
+          }
+          value={closes}
+          onChange={setCloses}
+          selectRef={firstRef}
+        />
+        <DayField label="Payment is due on" value={due} onChange={setDue} />
+        <div className="confirm-actions">
+          {card.cardDates && (
+            <button
+              type="button"
+              className="btn btn-soft"
+              disabled={busy}
+              onClick={() => void save(null)}
+            >
+              Remove dates
+            </button>
+          )}
+          <button
+            type="submit"
+            className="btn btn-primary"
+            disabled={busy || !closes || !due}
+          >
+            {busy ? "Saving…" : "Save dates"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function DayField({
+  label,
+  hint,
+  value,
+  onChange,
+  selectRef,
+}: {
+  label: string;
+  hint?: string;
+  value: number | undefined;
+  onChange: (day: number) => void;
+  selectRef?: Ref<HTMLSelectElement>;
+}) {
+  return (
+    <label className="day-field">
+      <span>
+        <strong>{label}</strong>
+        {hint && <small>{hint}</small>}
+      </span>
+      <span className="select-pill">
+        <select
+          ref={selectRef}
+          value={value ?? ""}
+          onChange={(event) => onChange(Number(event.target.value))}
+        >
+          <option value="" disabled>
+            Choose a day
+          </option>
+          {Array.from({ length: 31 }, (_, index) => (
+            <option key={index + 1} value={index + 1}>
+              {ordinal(index + 1)}
+            </option>
+          ))}
+        </select>
+        <ChevronDown size={15} aria-hidden="true" />
+      </span>
+    </label>
   );
 }
 
