@@ -81,7 +81,7 @@ export function isMonthlyRepeat(a: TransactionRow, b: TransactionRow) {
 }
 
 /** Reference numbers change every time, so words with digits are ignored. */
-function wording(description: string) {
+export function wording(description: string) {
   return description
     .toLowerCase()
     .split(/\s+/)
