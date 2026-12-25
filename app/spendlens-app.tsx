@@ -1633,7 +1633,9 @@ function TransactionsView({
           <p>
             {transactions.length}{" "}
             {transactions.length === 1 ? "transaction" : "transactions"} across{" "}
-            {accounts.length} accounts in {monthLabel(month)}.
+            {accounts.length}{" "}
+            {accounts.length === 1 ? "account" : "accounts"} in{" "}
+            {monthLabel(month)}.
           </p>
         </div>
         <div className="heading-aside">
@@ -1911,7 +1913,10 @@ function AccountsView({
         <div>
           <span className="card-label">Combined balance</span>
           <Money amount={totalNetWorth(accounts)} className="hero-money" />
-          <small>Across {accounts.length} connected accounts</small>
+          <small>
+            Across {accounts.length} connected{" "}
+            {accounts.length === 1 ? "account" : "accounts"}
+          </small>
         </div>
         <div className="net-split">
           <span className="net-bar" aria-hidden="true">
