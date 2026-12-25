@@ -122,6 +122,7 @@ type FinancialData = {
   user: { displayName: string; aiEnabled: boolean };
   accounts: Account[];
   transactions: Transaction[];
+  connections: Array<{ id: string }>;
 };
 
 type SyncReport = {
@@ -433,6 +434,8 @@ function SpendLensShell({
   const [loadState, setLoadState] = useState<"loading" | "ready" | "failed">(
     "loading",
   );
+  /** Shown after signing in, until a bank is connected or this is skipped. */
+  const [onboarding, setOnboarding] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("All categories");
   const [accountFilter, setAccountFilter] = useState("All accounts");
@@ -506,6 +509,7 @@ function SpendLensShell({
         .then((payload) => {
           applyFinancialData(payload);
           setAiEnabled(payload.user.aiEnabled);
+          setOnboarding(payload.connections.length === 0);
           setLoadState("ready");
           // Bring connected banks up to date in the background.
           return requestSync(true)
@@ -712,7 +716,36 @@ function SpendLensShell({
 
   function finishConnecting(message: string) {
     setShowConnect(false);
+    setOnboarding(false);
     showToast(message);
+  }
+
+  const toastMessage = toast && (
+    <div className="toast" role="status">
+      <span className="toast-check">
+        <Check size={14} strokeWidth={3} />
+      </span>
+      {toast}
+    </div>
+  );
+
+  if (onboarding) {
+    return (
+      <>
+        <Onboarding
+          displayName={displayName}
+          email={email}
+          onConnect={connectDemoInstitution}
+          onPlaidConnected={(historyPending) =>
+            void bankConnected(historyPending)
+          }
+          onError={showToast}
+          onSkip={() => setOnboarding(false)}
+          onSignOut={() => void signOut()}
+        />
+        {toastMessage}
+      </>
+    );
   }
 
   return (
@@ -863,14 +896,7 @@ function SpendLensShell({
           onUpdateCategory={updateCategory}
         />
       )}
-      {toast && (
-        <div className="toast" role="status">
-          <span className="toast-check">
-            <Check size={14} strokeWidth={3} />
-          </span>
-          {toast}
-        </div>
-      )}
+      {toastMessage}
     </div>
   );
 }
@@ -2398,6 +2424,57 @@ function ConnectOptions({
         </p>
       </div>
     </>
+  );
+}
+
+/** The step between creating an account and seeing the dashboard. */
+function Onboarding({
+  displayName,
+  email,
+  onSkip,
+  onSignOut,
+  ...connect
+}: ConnectOptionsProps & {
+  displayName: string;
+  email: string;
+  onSkip: () => void;
+  onSignOut: () => void;
+}) {
+  return (
+    <main className="auth-page">
+      <div className="card auth-card onboarding-card">
+        <span className="brand-word">
+          spendlens<span>.</span>
+        </span>
+        <ol className="onboarding-steps">
+          <li>
+            <span>
+              <Check size={14} strokeWidth={3} aria-hidden="true" />
+            </span>
+            Account created
+          </li>
+          <li aria-current="step">
+            <span aria-hidden="true">2</span>
+            Connect your bank
+          </li>
+        </ol>
+        <h1>Welcome, {displayName}. Let&apos;s connect your bank.</h1>
+        <p>
+          SpendLens uses your own transactions to show where your money goes.
+          It can read them, but it can never move your money.
+        </p>
+        <ConnectOptions {...connect} />
+        <button type="button" className="btn btn-ghost" onClick={onSkip}>
+          Skip for now
+        </button>
+        <p className="auth-switch">
+          Signed in as {email}.{" "}
+          <button type="button" onClick={onSignOut}>
+            Sign out
+          </button>
+        </p>
+      </div>
+    </main>
   );
 }
 
