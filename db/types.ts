@@ -1,4 +1,5 @@
 // Matches supabase/migrations. Regenerate or edit this when the tables change.
+import type { FixedExpense } from "@/lib/budget";
 
 type Table<Row, Defaulted extends keyof Row> = {
   Row: Row;
@@ -104,6 +105,14 @@ export type Database = {
           transaction_id: string;
           original_category: string;
           selected_category: string;
+        } & Timestamps,
+        "created_at" | "updated_at"
+      >;
+      budgets: Table<
+        {
+          user_id: string;
+          amount: number;
+          fixed_expenses: FixedExpense[];
         } & Timestamps,
         "created_at" | "updated_at"
       >;

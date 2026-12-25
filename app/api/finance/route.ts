@@ -8,12 +8,15 @@ export async function GET() {
     await ensureProfile(user);
     const db = getDb();
 
-    const [accountRows, transactionRows, itemRows, profile] = await Promise.all([
-      run(db.from("accounts").select().eq("user_id", user.id).order("id")),
-      listTransactions(user.id),
-      run(db.from("plaid_items").select().eq("user_id", user.id).order("id")),
-      run(db.from("profiles").select().eq("id", user.id).single()),
-    ]);
+    const [accountRows, transactionRows, itemRows, profile, budgetRows] =
+      await Promise.all([
+        run(db.from("accounts").select().eq("user_id", user.id).order("id")),
+        listTransactions(user.id),
+        run(db.from("plaid_items").select().eq("user_id", user.id).order("id")),
+        run(db.from("profiles").select().eq("id", user.id).single()),
+        run(db.from("budgets").select().eq("user_id", user.id)),
+      ]);
+    const [budget] = budgetRows;
 
     const reconnectItems = new Set(
       itemRows
@@ -57,6 +60,9 @@ export async function GET() {
         logoText: transaction.logo_text,
         logoColor: transaction.logo_color,
       })),
+      budget: budget
+        ? { amount: budget.amount, fixedExpenses: budget.fixed_expenses }
+        : null,
       connections: itemRows.map((item) => ({
         id: item.id,
         institution: item.institution_name,
