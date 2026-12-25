@@ -193,7 +193,8 @@
 
 * { box-sizing: border-box; }
 
-html { background: var(--bg); }
+/* The gutter keeps the header still when a tab is too short to need a scrollbar. */
+html { background: var(--bg); scrollbar-gutter: stable; }
 
 /* next/font sets --font-display / --font-body on <body>, so the stacks resolve here. */
 body {
