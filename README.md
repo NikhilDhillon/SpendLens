@@ -31,9 +31,9 @@ cp .env.example .env.local
 
 Set up Supabase as described below, then run `pnpm dev`.
 
-Open `http://localhost:3000` and create an account. No bank credentials are
-required for the default demo. Select RBC or Scotiabank in the connection dialog to persist
-a simulated account.
+Open `http://localhost:3000` and create an account. New accounts start empty and
+are asked to connect a bank. No bank credentials are required in test mode: pick
+"Sample accounts" for made-up balances and transactions.
 
 To use Plaid Link, add Sandbox credentials and a random token-encryption key to
 `.env.local`. To enable model-generated answers, add an AI Gateway key. Secret
@@ -83,7 +83,7 @@ connection.
 
 ## Connecting real banks
 
-SpendLens uses simulated data until `PLAID_ENV` is `production`. In that mode it
+SpendLens only offers simulated banks until `PLAID_ENV` is `production`. In that mode it
 never shows demo data, and any demo accounts and leftover Sandbox connections
 for the signed-in user are removed.
 
