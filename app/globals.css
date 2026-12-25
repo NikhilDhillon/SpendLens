@@ -792,9 +792,17 @@ h1, h2, h3, p { margin: 0; }
 .budget-expenses summary { display: flex; align-items: center; gap: 6px; min-height: 32px; font-size: 14px; font-weight: 700; cursor: pointer; list-style: none; }
 .budget-expenses summary::-webkit-details-marker { display: none; }
 .budget-expenses[open] summary svg { transform: rotate(180deg); }
-.budget-expenses ul { margin: 6px 0 0; padding: 0; list-style: none; }
-.budget-expenses li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 0; }
-.budget-expenses small { display: block; color: var(--ink-3); font-size: 13px; }
+.expense-group { margin-top: 12px; }
+.expense-group + .expense-group { margin-top: 20px; }
+.expense-group h3 { display: flex; justify-content: space-between; gap: 16px; padding-bottom: 8px; border-bottom: 1px solid var(--line-2); font-size: 14px; font-weight: 700; }
+.expense-group ul { margin: 4px 0 0; padding: 0; list-style: none; }
+.expense-group li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 48px; padding: 6px 0; }
+.expense-group li > .num { font-weight: 700; }
+.expense-group small { display: block; color: var(--good); font-size: 13px; }
+.expense-mark { display: grid; place-items: center; width: 24px; height: 24px; border: 2px dashed var(--ink-3); border-radius: 50%; }
+.expense-name strong { overflow-wrap: anywhere; }
+.is-paid .expense-mark { border: 0; background: var(--good-soft); color: var(--good); }
+.is-paid .expense-name strong, .expense-group .is-paid > .num { color: var(--ink-2); font-weight: 500; }
 .budget-prompt { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
 .budget-prompt h2 { font: 600 26px/1.15 var(--f-display); }
 .budget-prompt p { margin-top: 6px; color: var(--ink-2); font-size: 15px; }

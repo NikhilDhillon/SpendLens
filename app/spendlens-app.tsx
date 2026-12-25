@@ -76,6 +76,7 @@ import {
   MAX_FIXED_EXPENSES,
   newFixedExpenses,
   type Budget,
+  type BudgetStatus,
   type FixedExpense,
 } from "@/lib/budget";
 import { ASK_ENABLED } from "@/lib/features";
@@ -1477,7 +1478,8 @@ function BudgetCard({
   const daysLeft =
     Math.round((Date.parse(end) - Date.parse(today)) / 86_400_000) + 1;
   const scale = Math.max(budget.amount, fixed + other);
-  const paidCount = expenses.filter(({ paid }) => paid).length;
+  const paid = expenses.filter((expense) => expense.paid);
+  const unpaid = expenses.filter((expense) => !expense.paid);
   const total = formatCurrency(budget.amount);
 
   return (
@@ -1491,7 +1493,7 @@ function BudgetCard({
           {over
             ? fixed > budget.amount
               ? `Your fixed expenses alone are more than your ${total} budget.`
-              : monthIsOver || paidCount === expenses.length
+              : monthIsOver || unpaid.length === 0
                 ? `You spent more than your ${total} budget.`
                 : `That's with the fixed expenses still to come.`
             : monthIsOver
@@ -1527,28 +1529,16 @@ function BudgetCard({
         {expenses.length > 0 && (
           <details className="budget-expenses">
             <summary>
-              Fixed expenses: {paidCount} of {expenses.length} paid
+              <span>
+                Fixed expenses: {paid.length} of {expenses.length} paid
+              </span>
               <ChevronDown size={15} aria-hidden="true" />
             </summary>
-            <ul>
-              {expenses.map((expense, index) => (
-                <li key={index}>
-                  <span>
-                    <strong>{expense.name}</strong>
-                    <small>
-                      {expense.paid
-                        ? `Paid ${shortDate(expense.paid.date)}`
-                        : monthIsOver
-                          ? "No payment seen"
-                          : "Still to come"}
-                    </small>
-                  </span>
-                  <span className="num">
-                    {formatCurrency(expense.paid?.amount ?? expense.amount)}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <ExpenseGroup
+              title={monthIsOver ? "No payment seen" : "Still to come"}
+              expenses={unpaid}
+            />
+            <ExpenseGroup title="Paid" expenses={paid} />
           </details>
         )}
         <button type="button" className="btn btn-soft btn-sm" onClick={onEdit}>
@@ -1556,6 +1546,45 @@ function BudgetCard({
         </button>
       </div>
     </article>
+  );
+}
+
+/** The paid or the unpaid fixed expenses, with their total. */
+function ExpenseGroup({
+  title,
+  expenses,
+}: {
+  title: string;
+  expenses: BudgetStatus["expenses"];
+}) {
+  if (expenses.length === 0) return null;
+  const cost = ({ paid, amount }: BudgetStatus["expenses"][number]) =>
+    paid?.amount ?? amount;
+  return (
+    <section className="expense-group">
+      <h3>
+        {title}
+        <span className="num">
+          {formatCurrency(expenses.reduce((sum, item) => sum + cost(item), 0))}
+        </span>
+      </h3>
+      <ul>
+        {expenses.map((expense, index) => (
+          <li key={index} className={expense.paid ? "is-paid" : undefined}>
+            <span className="expense-mark" aria-hidden="true">
+              {expense.paid && <Check size={14} strokeWidth={3} />}
+            </span>
+            <span className="expense-name">
+              <strong>{expense.name}</strong>
+              {expense.paid && (
+                <small>{`Paid ${shortDate(expense.paid.date)}`}</small>
+              )}
+            </span>
+            <span className="num">{formatCurrency(cost(expense))}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
