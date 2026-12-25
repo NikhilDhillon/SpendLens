@@ -1,4 +1,3 @@
-import { env } from "cloudflare:workers";
 import { createServerClient, type SetAllCookies } from "@supabase/ssr";
 import { cookies, headers } from "next/headers";
 
@@ -9,13 +8,13 @@ type CookieStore = {
 
 /** Signs people in and out. Read and write data with getDb() instead. */
 export function createAuthClient(requestHeaders: Headers, store: CookieStore) {
-  if (!env.SUPABASE_URL || !env.SUPABASE_SECRET_KEY) {
+  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SECRET_KEY) {
     throw new Error("Supabase is not configured");
   }
   // Lets Supabase limit attempts per visitor instead of per server. It needs
   // "IP address forwarding" to be on in the project's Auth rate limits.
   const ip = requestHeaders.get("cf-connecting-ip");
-  return createServerClient(env.SUPABASE_URL, env.SUPABASE_SECRET_KEY, {
+  return createServerClient(process.env.SUPABASE_URL, process.env.SUPABASE_SECRET_KEY, {
     cookieOptions: {
       httpOnly: true,
       path: "/",
