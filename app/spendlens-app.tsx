@@ -486,6 +486,11 @@ function SpendLensShell({
     setFullName(payload.user.displayName);
     setAccounts(payload.accounts);
     setTransactions(payload.transactions);
+    setSelectedTransaction(
+      (current) =>
+        current &&
+        (payload.transactions.find(({ id }) => id === current.id) ?? current),
+    );
     const latest = latestMonth(payload.transactions);
     if (latest && !monthPicked.current) setMonth(latest);
   }, []);
@@ -677,25 +682,42 @@ function SpendLensShell({
     updateCategory();
   }
 
-  function updateCategory(transactionId: string, category: string) {
-    setTransactions((current) =>
-      current.map((transaction) =>
-        transaction.id === transactionId
-          ? { ...transaction, category }
-          : transaction,
-      ),
-    );
-    setSelectedTransaction((current) =>
-      current?.id === transactionId ? { ...current, category } : current,
-    );
-    showToast(`Category updated to ${category}`);
-    void fetch("/api/transactions/category", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ transactionId, category }),
-    }).then((response) => {
-      if (!response.ok) showToast("Saved locally; server sync is unavailable");
-    });
+  async function updateCategory(transactionId: string, category: string) {
+    const change = (transaction: Transaction): Transaction =>
+      transaction.id === transactionId
+        ? {
+            ...transaction,
+            category,
+            excluded: category === "Transfer",
+            countedFrom: undefined,
+          }
+        : transaction;
+    setTransactions((current) => current.map(change));
+    setSelectedTransaction((current) => current && change(current));
+
+    const changed = transactions.find(({ id }) => id === transactionId);
+    try {
+      const response = await fetch("/api/transactions/category", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ transactionId, category }),
+      });
+      if (!response.ok) throw new Error();
+      showToast(`Category updated to ${category}`);
+    } catch {
+      if (changed) {
+        const undo = (transaction: Transaction) =>
+          transaction.id === transactionId ? changed : transaction;
+        setTransactions((current) => current.map(undo));
+        setSelectedTransaction((current) => current && undo(current));
+      }
+      showToast("Couldn't save that. Try again.");
+      return;
+    }
+    if (changed?.transfer || category === "Transfer") {
+      // The same transfer in other months may count, or stop counting, too.
+      await refreshFinancialData().catch(() => {});
+    }
   }
 
   async function connectDemoInstitution(institution: DemoInstitution) {
