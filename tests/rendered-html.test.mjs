@@ -93,6 +93,8 @@ test("shows every spending category and groups unknown expenses as Misc", async 
 
   assert.match(dashboard, /categories\.map/);
   assert.doesNotMatch(dashboard, /categories\.slice\(0, 4\)/);
+  // Filters list the categories in use, not every category there is.
+  assert.match(dashboard, /categories=\{usedCategories\}/);
   assert.match(dashboard, /onCategorySelect/);
   assert.match(dashboard, /setSelectedOverviewCategory/);
   assert.match(dashboard, /category-focus-view/);

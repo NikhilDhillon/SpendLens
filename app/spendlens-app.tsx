@@ -160,6 +160,11 @@ function syncProblem({ failed }: SyncReport) {
 }
 
 /** Newest month with activity, or undefined when there is none. */
+/** The category a transaction is filtered by, with unknown ones as Misc. */
+function filterCategory({ category }: Transaction) {
+  return normalizeSpendingCategory(category) ?? category;
+}
+
 function latestMonth(transactions: Transaction[]) {
   return transactions
     .map(({ date }) => date.slice(0, 7))
@@ -623,7 +628,16 @@ function SpendLensShell({
         .reverse(),
     [transactions, month],
   );
-  const visibleTransactions = transactionsForMonth(transactions, month).filter(
+  const monthTransactions = transactionsForMonth(transactions, month);
+  /** Only categories with activity this month, plus one already picked. */
+  const usedCategories = Object.keys(categoryColors).filter(
+    (category) =>
+      category === categoryFilter ||
+      monthTransactions.some(
+        (transaction) => filterCategory(transaction) === category,
+      ),
+  );
+  const visibleTransactions = monthTransactions.filter(
     (transaction) => {
       const matchesSearch =
         !searchTerm ||
@@ -633,8 +647,7 @@ function SpendLensShell({
           .includes(searchTerm.toLowerCase());
       const matchesCategory =
         categoryFilter === "All categories" ||
-        (normalizeSpendingCategory(transaction.category) ??
-          transaction.category) === categoryFilter;
+        filterCategory(transaction) === categoryFilter;
       const matchesAccount =
         accountFilter === "All accounts" ||
         transaction.accountId === accountFilter;
@@ -812,6 +825,8 @@ function SpendLensShell({
             <TransactionsView
               month={month}
               transactions={visibleTransactions}
+              categories={usedCategories}
+              monthIsEmpty={monthTransactions.length === 0}
               accounts={accounts}
               onConnect={() => setShowConnect(true)}
               searchTerm={searchTerm}
@@ -1550,6 +1565,8 @@ function Overview({
 function TransactionsView({
   month,
   transactions,
+  categories,
+  monthIsEmpty,
   accounts,
   searchTerm,
   onSearchChange,
@@ -1563,6 +1580,9 @@ function TransactionsView({
 }: {
   month: string;
   transactions: Transaction[];
+  categories: string[];
+  /** True when the month has no activity at all, whatever the filters. */
+  monthIsEmpty: boolean;
   accounts: Account[];
   searchTerm: string;
   onSearchChange: (value: string) => void;
@@ -1632,91 +1652,103 @@ function TransactionsView({
         </div>
       </section>
 
-      <section className="filters" aria-label="Filters">
-        <label className="search-pill">
-          <Search size={18} aria-hidden="true" />
-          <input
-            type="search"
-            aria-label="Search transactions"
-            value={searchTerm}
-            onChange={(event) => onSearchChange(event.target.value)}
-            placeholder="Search merchants or statements"
-          />
-          {searchTerm && (
+      {!monthIsEmpty && (
+        <>
+          <section className="filters" aria-label="Filters">
+            <label className="search-pill">
+              <Search size={18} aria-hidden="true" />
+              <input
+                type="search"
+                aria-label="Search transactions"
+                value={searchTerm}
+                onChange={(event) => onSearchChange(event.target.value)}
+                placeholder="Search merchants or statements"
+              />
+              {searchTerm && (
+                <button
+                  type="button"
+                  className="search-clear"
+                  aria-label="Clear search"
+                  onClick={() => onSearchChange("")}
+                >
+                  <X size={15} />
+                </button>
+              )}
+            </label>
+            <label className="select-pill">
+              <span className="sr-only">Filter by account</span>
+              <select
+                value={accountFilter}
+                onChange={(event) => onAccountFilter(event.target.value)}
+              >
+                <option>All accounts</option>
+                {accounts.map((account) => (
+                  <option key={account.id} value={account.id}>
+                    {account.name} •{account.mask}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown size={15} aria-hidden="true" />
+            </label>
+            {filtersActive && (
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => {
+                  onCategoryFilter("All categories");
+                  onAccountFilter("All accounts");
+                  onSearchChange("");
+                }}
+              >
+                Clear filters
+              </button>
+            )}
+          </section>
+
+          <div className="chip-row" role="group" aria-label="Filter by category">
             <button
               type="button"
-              className="search-clear"
-              aria-label="Clear search"
-              onClick={() => onSearchChange("")}
+              className={`chip ${categoryFilter === "All categories" ? "is-on" : ""}`}
+              aria-pressed={categoryFilter === "All categories"}
+              onClick={() => onCategoryFilter("All categories")}
             >
-              <X size={15} />
+              All
             </button>
-          )}
-        </label>
-        <label className="select-pill">
-          <span className="sr-only">Filter by account</span>
-          <select
-            value={accountFilter}
-            onChange={(event) => onAccountFilter(event.target.value)}
-          >
-            <option>All accounts</option>
-            {accounts.map((account) => (
-              <option key={account.id} value={account.id}>
-                {account.name} •{account.mask}
-              </option>
+            {categories.map((category) => (
+              <button
+                type="button"
+                key={category}
+                data-cat={categoryKey(category)}
+                className={`chip chip-cat ${categoryFilter === category ? "is-on" : ""}`}
+                aria-pressed={categoryFilter === category}
+                onClick={() =>
+                  onCategoryFilter(
+                    categoryFilter === category ? "All categories" : category,
+                  )
+                }
+              >
+                {category}
+              </button>
             ))}
-          </select>
-          <ChevronDown size={15} aria-hidden="true" />
-        </label>
-        {filtersActive && (
-          <button
-            type="button"
-            className="btn btn-ghost"
-            onClick={() => {
-              onCategoryFilter("All categories");
-              onAccountFilter("All accounts");
-              onSearchChange("");
-            }}
-          >
-            Clear filters
-          </button>
-        )}
-      </section>
-
-      <div className="chip-row" role="group" aria-label="Filter by category">
-        <button
-          type="button"
-          className={`chip ${categoryFilter === "All categories" ? "is-on" : ""}`}
-          aria-pressed={categoryFilter === "All categories"}
-          onClick={() => onCategoryFilter("All categories")}
-        >
-          All
-        </button>
-        {Object.keys(categoryColors).map((category) => (
-          <button
-            type="button"
-            key={category}
-            data-cat={categoryKey(category)}
-            className={`chip chip-cat ${categoryFilter === category ? "is-on" : ""}`}
-            aria-pressed={categoryFilter === category}
-            onClick={() =>
-              onCategoryFilter(
-                categoryFilter === category ? "All categories" : category,
-              )
-            }
-          >
-            {category}
-          </button>
-        ))}
-      </div>
+          </div>
+        </>
+      )}
 
       {groups.length === 0 ? (
         <div className="card empty-state">
           <span className="empty-art" aria-hidden="true">
             <Search size={24} />
           </span>
-          <h3>No matching transactions</h3>
-          <p>Try clearing a filter or searching for another merchant.</p>
+          <h3>
+            {monthIsEmpty
+              ? `Nothing in ${monthName(month)} yet`
+              : "No matching transactions"}
+          </h3>
+          <p>
+            {monthIsEmpty
+              ? "New transactions appear here after your bank shares them."
+              : "Try clearing a filter or searching for another merchant."}
+          </p>
         </div>
       ) : (
         <div className="day-groups">
