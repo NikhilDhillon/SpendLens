@@ -354,12 +354,6 @@ h1, h2, h3, p { margin: 0; }
 
 .topnav-actions { justify-self: end; display: flex; align-items: center; gap: 10px; }
 
-.trust-badge {
-  display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px;
-  border-radius: var(--r-pill); background: var(--good-soft); color: var(--good);
-  font-size: 13px; font-weight: 700; white-space: nowrap;
-}
-
 .month-stepper {
   display: inline-flex; align-items: center; height: 44px; padding: 0;
   border-radius: var(--r-pill); background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--line);
@@ -840,8 +834,6 @@ h1, h2, h3, p { margin: 0; }
 @media (max-width: 1320px) {
   .topnav-inner { grid-template-columns: auto 1fr auto; padding: 0 24px; }
   .pill-nav { justify-self: center; }
-  .trust-badge span { display: none; }
-  .trust-badge { width: 34px; padding: 0; justify-content: center; }
   .topnav-inner { gap: 12px; }
   .pill-nav-item { padding: 0 14px; }
   .connect-button { width: 44px; padding: 0; }
@@ -855,7 +847,7 @@ h1, h2, h3, p { margin: 0; }
 
 @media (max-width: 860px) {
   .topnav-inner { grid-template-columns: auto 1fr; height: 66px; padding: 0 16px; gap: 10px; }
-  .pill-nav, .trust-badge { display: none; }
+  .pill-nav { display: none; }
   .brand-word { font-size: 22px; }
   .topnav-actions { gap: 8px; }
   .connect-button { width: 44px; padding: 0; }

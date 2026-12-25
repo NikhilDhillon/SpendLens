@@ -1102,8 +1102,6 @@ function TopNav({
     };
   }, [menuOpen]);
 
-  const realBanks = useContext(RealBanksContext);
-
   return (
     <header className="topnav">
       <div className="topnav-inner">
@@ -1133,17 +1131,6 @@ function TopNav({
         </nav>
 
         <div className="topnav-actions">
-          <span
-            className="trust-badge"
-            title={
-              realBanks
-                ? "Read-only: SpendLens can never move your money"
-                : "Sandbox protected: only simulated bank data"
-            }
-          >
-            <ShieldCheck size={15} aria-hidden="true" />
-            <span>{realBanks ? "Read-only" : "Sandbox protected"}</span>
-          </span>
           <MonthPicker
             month={month}
             options={monthOptions}
