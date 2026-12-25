@@ -57,8 +57,6 @@ import {
 } from "@/app/plaid-link-button";
 import {
   categoryColors,
-  demoAccounts,
-  demoTransactions,
   suggestedQuestions,
 } from "@/lib/demo-data";
 import {
@@ -413,35 +411,27 @@ type SpendLensAppProps = {
   email: string;
 };
 
-export function SpendLensApp(props: SpendLensAppProps) {
+export function SpendLensApp({ realBanks, ...props }: SpendLensAppProps) {
   return (
-    <RealBanksContext value={props.realBanks}>
+    <RealBanksContext value={realBanks}>
       <SpendLensShell {...props} />
     </RealBanksContext>
   );
 }
 
 function SpendLensShell({
-  initialDisplayName = "Nikhil",
-  realBanks,
+  initialDisplayName = "",
   currentMonth,
   email,
-}: SpendLensAppProps) {
+}: Omit<SpendLensAppProps, "realBanks">) {
   const [view, setView] = useState<View>("overview");
-  // Demo data is only ever a stand-in for other demo data, never for real money.
-  const [accounts, setAccounts] = useState<Account[]>(
-    realBanks ? [] : demoAccounts,
-  );
-  const [transactions, setTransactions] = useState<Transaction[]>(
-    realBanks ? [] : demoTransactions,
-  );
-  const [month, setMonth] = useState(
-    () => (!realBanks && latestMonth(demoTransactions)) || currentMonth,
-  );
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [month, setMonth] = useState(currentMonth);
   /** Once someone picks a month, new data must not move them off it. */
   const monthPicked = useRef(false);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "failed">(
-    realBanks ? "loading" : "ready",
+    "loading",
   );
   const [searchTerm, setSearchTerm] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("All categories");
@@ -532,14 +522,11 @@ function SpendLensShell({
             });
         })
         .catch(() => {
-          // The built-in Sandbox dataset keeps the demo useful offline, but
-          // real accounts must say that they could not be loaded.
-          setLoadState((current) => (realBanks ? "failed" : current));
+          setLoadState("failed");
         }),
     [
       applyFinancialData,
       followHistory,
-      realBanks,
       refreshFinancialData,
       showToast,
     ],
