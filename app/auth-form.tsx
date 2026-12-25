@@ -15,7 +15,7 @@ const copy = {
   },
   "sign-up": {
     title: "Create your account",
-    intro: "Your accounts and settings are saved to your own login.",
+    intro: "Next, you'll connect your bank.",
     submit: "Create account",
     busy: "Creating account…",
     switchText: "Already have an account?",
