@@ -1813,6 +1813,14 @@ function AccountsView({
   onError: (message: string) => void;
 }) {
   const realBanks = useContext(RealBanksContext);
+  if (accounts.length === 0) {
+    return (
+      <ConnectFirst title="No accounts yet" onConnect={onConnect}>
+        Connect a bank or card and its balance will appear here.
+      </ConnectFirst>
+    );
+  }
+
   const isDebt = (account: Account) =>
     account.type === "credit" || account.type === "loan";
   const cash = accounts
