@@ -1,4 +1,3 @@
-import { env } from "cloudflare:workers";
 import { z } from "zod";
 import { getDb, run } from "@/db";
 import { requireApiUser } from "@/lib/auth";
@@ -57,7 +56,7 @@ export async function POST(request: Request) {
       }
       accessToken = await decryptToken(
         item.access_token_encrypted,
-        env.TOKEN_ENCRYPTION_KEY!,
+        process.env.TOKEN_ENCRYPTION_KEY!,
       );
       if (tokenEnvironment(accessToken) !== plaidEnvironment()) {
         return Response.json(

@@ -1,4 +1,3 @@
-import { env } from "cloudflare:workers";
 import { z } from "zod";
 import { getDb, run } from "@/db";
 import { requireApiUser } from "@/lib/auth";
@@ -41,7 +40,7 @@ export async function POST(request: Request) {
     }
 
     if (item.access_token_encrypted) {
-      if (!env.TOKEN_ENCRYPTION_KEY) {
+      if (!process.env.TOKEN_ENCRYPTION_KEY) {
         return Response.json(
           { error: "Token encryption key is unavailable" },
           { status: 503 },
@@ -49,7 +48,7 @@ export async function POST(request: Request) {
       }
       const accessToken = await decryptToken(
         item.access_token_encrypted,
-        env.TOKEN_ENCRYPTION_KEY,
+        process.env.TOKEN_ENCRYPTION_KEY,
       );
       const issuedBy = tokenEnvironment(accessToken);
       if (issuedBy === plaidEnvironment()) {

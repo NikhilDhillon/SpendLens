@@ -1,4 +1,3 @@
-import { env } from "cloudflare:workers";
 import { z } from "zod";
 import { getDb, run } from "@/db";
 import { requireApiUser } from "@/lib/auth";
@@ -36,7 +35,7 @@ export async function POST(request: Request) {
       mode: items.length > 0 ? "plaid" : "demo",
     };
     if (items.length === 0) return Response.json(result);
-    if (!env.TOKEN_ENCRYPTION_KEY) {
+    if (!process.env.TOKEN_ENCRYPTION_KEY) {
       return Response.json(
         { error: "TOKEN_ENCRYPTION_KEY is required to sync bank connections" },
         { status: 503 },
@@ -53,7 +52,7 @@ export async function POST(request: Request) {
       try {
         const accessToken = await decryptToken(
           item.access_token_encrypted!,
-          env.TOKEN_ENCRYPTION_KEY,
+          process.env.TOKEN_ENCRYPTION_KEY,
         );
         if (tokenEnvironment(accessToken) !== environment) {
           // Leftover test connections are fake money; real ones are kept.

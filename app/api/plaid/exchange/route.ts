@@ -1,4 +1,3 @@
-import { env } from "cloudflare:workers";
 import { z } from "zod";
 import { getDb, run } from "@/db";
 import { ensureUserSeeded } from "@/db/seed";
@@ -93,7 +92,7 @@ export async function POST(request: Request) {
         institution_short: institutionVisual(institutionName).short,
         access_token_encrypted: await encryptToken(
           accessToken,
-          env.TOKEN_ENCRYPTION_KEY!,
+          process.env.TOKEN_ENCRYPTION_KEY!,
         ),
       }),
     );
