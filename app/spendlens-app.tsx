@@ -681,38 +681,38 @@ function SpendLensShell({
     });
   }
 
-  async function connectDemoInstitution(institution: "rbc" | "scotia") {
-    const isRbc = institution === "rbc";
-    const nextAccount: Account = {
-      id: isRbc ? "acc-rbc-chequing" : "acc-scotia-chequing",
-      institution: isRbc ? "RBC Royal Bank" : "Scotiabank",
-      institutionShort: isRbc ? "RBC" : "S",
-      name: isRbc ? "Day to Day Banking" : "Preferred Package",
-      mask: isRbc ? "7712" : "6149",
-      type: "chequing",
-      balance: isRbc ? 1840.6 : 2365.14,
-      available: isRbc ? 1640.6 : 2165.14,
-      currency: "CAD",
-      color: isRbc ? "#1d55a5" : "#d94c45",
-      lastSynced: "Just now",
-    };
-
+  async function connectDemoInstitution(institution: DemoInstitution) {
     try {
       const response = await fetch("/api/plaid/demo-connect", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ institution }),
       });
-      if (!response.ok) throw new Error("Unable to save Sandbox connection");
+      if (!response.ok) throw new Error();
       await refreshFinancialData();
-      showToast(`${nextAccount.institution} connected in Sandbox`);
+      finishConnecting("Test accounts added");
     } catch {
-      if (!accounts.some((account) => account.id === nextAccount.id)) {
-        setAccounts((current) => [...current, nextAccount]);
-      }
-      showToast(`${nextAccount.institution} connected in local preview`);
+      showToast("Couldn't add those test accounts. Try again.");
     }
+  }
+
+  async function bankConnected(historyPending: boolean) {
+    try {
+      await refreshFinancialData();
+    } catch {
+      // The bank is saved. Its accounts appear on the next load or sync.
+    }
+    finishConnecting(
+      historyPending
+        ? "Connected. Older transactions will appear over the next few minutes."
+        : "Bank connected",
+    );
+    if (historyPending) void followHistory();
+  }
+
+  function finishConnecting(message: string) {
     setShowConnect(false);
+    showToast(message);
   }
 
   return (
@@ -839,17 +839,10 @@ function SpendLensShell({
       {showConnect && (
         <ConnectModal
           onClose={() => setShowConnect(false)}
-          onConnect={(institution) => void connectDemoInstitution(institution)}
-          onPlaidConnected={(historyPending) => {
-            void refreshFinancialData();
-            setShowConnect(false);
-            showToast(
-              historyPending
-                ? "Connected. Older transactions will appear over the next few minutes."
-                : "Bank connected",
-            );
-            if (historyPending) void followHistory();
-          }}
+          onConnect={connectDemoInstitution}
+          onPlaidConnected={(historyPending) =>
+            void bankConnected(historyPending)
+          }
           onError={showToast}
         />
       )}
@@ -2319,17 +2312,101 @@ function useEscape(onEscape: () => void) {
   }, [onEscape]);
 }
 
+type DemoInstitution = "sample" | "rbc" | "scotia";
+
+type ConnectOptionsProps = {
+  onConnect: (institution: DemoInstitution) => Promise<void>;
+  onPlaidConnected: (historyPending: boolean) => void;
+  onError: (message: string) => void;
+};
+
+const demoInstitutions: {
+  id: DemoInstitution;
+  badge: string;
+  color: string;
+  name: string;
+  detail: string;
+}[] = [
+  {
+    id: "sample",
+    badge: "Aa",
+    color: "#6b4fd8",
+    name: "Sample accounts",
+    detail: "Three made-up accounts with transactions",
+  },
+  {
+    id: "rbc",
+    badge: "RBC",
+    color: "#1d55a5",
+    name: "RBC Royal Bank",
+    detail: "One made-up chequing account",
+  },
+  {
+    id: "scotia",
+    badge: "S",
+    color: "#d94c45",
+    name: "Scotiabank",
+    detail: "One made-up chequing account",
+  },
+];
+
+function ConnectOptions({
+  onConnect,
+  onPlaidConnected,
+  onError,
+}: ConnectOptionsProps) {
+  const realBanks = useContext(RealBanksContext);
+  const [adding, setAdding] = useState(false);
+
+  async function add(institution: DemoInstitution) {
+    setAdding(true);
+    await onConnect(institution);
+    setAdding(false);
+  }
+
+  return (
+    <>
+      <div className="institution-options">
+        <PlaidLinkButton
+          realBanks={realBanks}
+          onConnected={onPlaidConnected}
+          onError={onError}
+        />
+        {!realBanks &&
+          demoInstitutions.map(({ id, badge, color, name, detail }) => (
+            <button
+              key={id}
+              type="button"
+              disabled={adding}
+              onClick={() => void add(id)}
+            >
+              <span style={{ background: color }}>{badge}</span>
+              <div>
+                <strong>{name}</strong>
+                <small>{detail}</small>
+              </div>
+              <ChevronRight size={18} />
+            </button>
+          ))}
+      </div>
+      <div className="modal-security">
+        <ShieldCheck size={18} aria-hidden="true" />
+        <p>
+          {realBanks
+            ? "You sign in with Plaid, not SpendLens. SpendLens never sees or stores bank passwords."
+            : "This is test mode, so no real bank is used. SpendLens never sees or stores bank passwords."}
+        </p>
+      </div>
+    </>
+  );
+}
+
 function ConnectModal({
   onClose,
   onConnect,
   onPlaidConnected,
   onError,
-}: {
-  onClose: () => void;
-  onConnect: (institution: "rbc" | "scotia") => void;
-  onPlaidConnected: (historyPending: boolean) => void;
-  onError: (message: string) => void;
-}) {
+}: ConnectOptionsProps & { onClose: () => void }) {
   const realBanks = useContext(RealBanksContext);
   const closeRef = useRef<HTMLButtonElement>(null);
   useEscape(onClose);
@@ -2370,41 +2447,11 @@ function ConnectModal({
             <X size={19} />
           </button>
         </div>
-        <div className="institution-options">
-          <PlaidLinkButton
-            realBanks={realBanks}
-            onConnected={onPlaidConnected}
-            onError={onError}
-          />
-          {!realBanks && (
-            <>
-              <button type="button" onClick={() => onConnect("rbc")}>
-                <span style={{ background: "#1d55a5" }}>RBC</span>
-                <div>
-                  <strong>RBC Royal Bank</strong>
-                  <small>Chequing and savings</small>
-                </div>
-                <ChevronRight size={18} />
-              </button>
-              <button type="button" onClick={() => onConnect("scotia")}>
-                <span style={{ background: "#d94c45" }}>S</span>
-                <div>
-                  <strong>Scotiabank</strong>
-                  <small>Chequing and credit cards</small>
-                </div>
-                <ChevronRight size={18} />
-              </button>
-            </>
-          )}
-        </div>
-        <div className="modal-security">
-          <ShieldCheck size={18} aria-hidden="true" />
-          <p>
-            {realBanks
-              ? "You sign in with Plaid, not SpendLens. SpendLens never sees or stores bank passwords."
-              : "This preview uses simulated data. SpendLens never sees or stores bank passwords."}
-          </p>
-        </div>
+        <ConnectOptions
+          onConnect={onConnect}
+          onPlaidConnected={onPlaidConnected}
+          onError={onError}
+        />
       </section>
     </div>
   );
