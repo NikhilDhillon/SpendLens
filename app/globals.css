@@ -996,4 +996,17 @@ h1, h2, h3, p { margin: 0; }
 .auth-error { padding: 12px 14px; border-radius: var(--r-sm); background: var(--bad-soft); color: var(--bad); font-size: 14px; font-weight: 600; }
 .auth-switch { margin-top: 20px; font-size: 14px; color: var(--ink-2); }
 .auth-switch + .auth-switch { margin-top: 8px; }
-.auth-switch a { color: var(--plum); font-weight: 700; }
+.auth-switch a, .auth-switch button { color: var(--plum); font-weight: 700; }
+.auth-switch button { padding: 0; border: 0; background: none; font-size: inherit; text-decoration: underline; }
+
+.onboarding-card { width: min(520px, 100%); }
+.onboarding-steps { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 24px 0 0; padding: 0; list-style: none; font-size: 14px; font-weight: 700; color: var(--ink-3); }
+.onboarding-steps li { display: flex; align-items: center; gap: 8px; }
+.onboarding-steps li > span { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--good-soft); color: var(--good); font-size: 13px; }
+.onboarding-steps [aria-current] { color: var(--ink); }
+.onboarding-steps [aria-current] > span { background: var(--plum); color: var(--plum-ink); }
+.onboarding-card h1 + p { margin-top: 12px; }
+.onboarding-card .institution-options { margin-top: 24px; }
+.onboarding-card .institution-options small { margin-top: 0; }
+.onboarding-card > .btn { width: 100%; margin-top: 12px; }
+.onboarding-card .auth-switch { margin-top: 12px; text-align: center; overflow-wrap: anywhere; }
