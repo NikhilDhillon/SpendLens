@@ -1,10 +1,8 @@
-import { env } from "cloudflare:workers";
-
 export type PlaidEnvironment = "sandbox" | "production";
 
 /** Sandbox unless PLAID_ENV says otherwise. A typo fails loudly, never quietly. */
 export function plaidEnvironment(): PlaidEnvironment {
-  const value = env.PLAID_ENV?.trim().toLowerCase() || "sandbox";
+  const value = process.env.PLAID_ENV?.trim().toLowerCase() || "sandbox";
   if (value !== "sandbox" && value !== "production") {
     throw new Error('PLAID_ENV must be "sandbox" or "production"');
   }
