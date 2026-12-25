@@ -1,5 +1,6 @@
 import { missingSupabaseSettings } from "@/db";
 import { toStartDay } from "@/lib/months";
+import { toCardDates, type CardDates } from "@/lib/statements";
 import { getAuth } from "@/lib/supabase-auth";
 
 export type SpendLensUser = {
@@ -8,6 +9,8 @@ export type SpendLensUser = {
   displayName: string;
   /** The day of the month their months start on, such as a statement date. */
   monthStartDay: number;
+  /** Statement and due dates by account id. */
+  cardDates: Record<string, CardDates>;
 };
 
 /** Asks Supabase each time, so a session stops working once it is ended. */
@@ -34,6 +37,14 @@ export async function getSpendLensUser(): Promise<SpendLensUser | null> {
         ? name.trim().slice(0, 80)
         : user.email.split("@")[0],
     monthStartDay: toStartDay(user.user_metadata.month_start_day),
+    cardDates: Object.fromEntries(
+      Object.entries(user.user_metadata.card_dates ?? {}).flatMap(
+        ([id, value]) => {
+          const dates = toCardDates(value);
+          return dates ? [[id, dates]] : [];
+        },
+      ),
+    ),
   };
 }
 
