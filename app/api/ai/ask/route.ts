@@ -1,4 +1,3 @@
-import { env } from "cloudflare:workers";
 import { z } from "zod";
 import { getDb, listTransactions, run } from "@/db";
 import { ensureUserSeeded } from "@/db/seed";
@@ -40,7 +39,7 @@ export async function POST(request: Request) {
 
     // The user's AI switch: unless it is on, nothing may reach the model.
     const aiEnabled = profile.ai_enabled === true;
-    if (!aiEnabled || !env.AI_GATEWAY_API_KEY) {
+    if (!aiEnabled || !process.env.AI_GATEWAY_API_KEY) {
       return Response.json({
         answer: formatAgentFallback(
           body.question,
@@ -68,7 +67,7 @@ export async function POST(request: Request) {
     }
 
     const agent = createSpendLensAgent({
-      apiKey: env.AI_GATEWAY_API_KEY,
+      apiKey: process.env.AI_GATEWAY_API_KEY,
       ...financialData,
     });
     const result = await agent.generate({
