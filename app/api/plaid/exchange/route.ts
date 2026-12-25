@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { getDb, run } from "@/db";
-import { ensureUserSeeded } from "@/db/seed";
+import { ensureProfile } from "@/db/seed";
 import { requireApiUser } from "@/lib/auth";
 import {
   getPlaidClient,
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
       );
     }
     const body = bodySchema.parse(await request.json());
-    await ensureUserSeeded(user);
+    await ensureProfile(user);
     const db = getDb();
 
     // Linking the same accounts twice would double every balance and purchase.

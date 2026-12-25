@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { getDb, listTransactions, run } from "@/db";
-import { ensureUserSeeded } from "@/db/seed";
+import { ensureProfile } from "@/db/seed";
 import type { Row } from "@/db/types";
 import { requireApiUser } from "@/lib/auth";
 import { ASK_ENABLED } from "@/lib/features";
@@ -23,7 +23,7 @@ export async function POST(request: Request) {
   try {
     const user = await requireApiUser();
     const body = bodySchema.parse(await request.json());
-    await ensureUserSeeded(user);
+    await ensureProfile(user);
     const db = getDb();
     const [accountRows, transactionRows, profile] = await Promise.all([
       run(db.from("accounts").select().eq("user_id", user.id).order("id")),

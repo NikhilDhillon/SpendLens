@@ -1,11 +1,11 @@
 import { getDb, listTransactions, run } from "@/db";
-import { ensureUserSeeded } from "@/db/seed";
+import { ensureProfile } from "@/db/seed";
 import { requireApiUser } from "@/lib/auth";
 
 export async function GET() {
   try {
     const user = await requireApiUser();
-    await ensureUserSeeded(user);
+    await ensureProfile(user);
     const db = getDb();
 
     const [accountRows, transactionRows, itemRows, profile] = await Promise.all([

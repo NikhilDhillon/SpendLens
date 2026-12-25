@@ -1,11 +1,11 @@
 import { z } from "zod";
 import { getDb, run } from "@/db";
-import { ensureUserSeeded } from "@/db/seed";
+import { addSampleData, ensureProfile } from "@/db/seed";
 import { requireApiUser } from "@/lib/auth";
 import { usesRealBanks } from "@/lib/bank-mode";
 
 const bodySchema = z.object({
-  institution: z.enum(["rbc", "scotia"]),
+  institution: z.enum(["sample", "rbc", "scotia"]),
 });
 
 const sandboxInstitutions = {
@@ -41,7 +41,11 @@ export async function POST(request: Request) {
       );
     }
     const body = bodySchema.parse(await request.json());
-    await ensureUserSeeded(user);
+    await ensureProfile(user);
+    if (body.institution === "sample") {
+      await addSampleData(user);
+      return Response.json({ connected: true });
+    }
     const institution = sandboxInstitutions[body.institution];
     const itemId = `${user.id}:item-demo-${body.institution}`;
     const accountId = `${user.id}:acc-${body.institution}-chequing`;

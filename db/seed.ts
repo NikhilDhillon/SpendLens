@@ -6,7 +6,8 @@ import { usesRealBanks } from "@/lib/bank-mode";
 const DEMO_ITEM_TD = "item-demo-td";
 const DEMO_ITEM_EQ = "item-demo-eq";
 
-export async function ensureUserSeeded(user: SpendLensUser) {
+/** Every account starts empty. Sample data is only added when asked for. */
+export async function ensureProfile(user: SpendLensUser) {
   const db = getDb();
   await run(
     db
@@ -27,14 +28,15 @@ export async function ensureUserSeeded(user: SpendLensUser) {
         .eq("user_id", user.id)
         .like("plaid_item_id", "item-demo-%"),
     );
-    return;
   }
+}
 
-  const existing = await run(
-    db.from("transactions").select("id").eq("user_id", user.id).limit(1),
-  );
-  if (existing.length > 0) return;
-
+/** Made-up accounts for trying SpendLens in test mode. */
+export async function addSampleData(user: SpendLensUser) {
+  if (usesRealBanks()) {
+    throw new Error("Sample data is off while real banks are in use");
+  }
+  const db = getDb();
   const now = new Date().toISOString();
   const keepExisting = { onConflict: "id", ignoreDuplicates: true };
   await run(

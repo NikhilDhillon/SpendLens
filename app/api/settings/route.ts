@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { getDb, run } from "@/db";
-import { ensureUserSeeded } from "@/db/seed";
+import { ensureProfile } from "@/db/seed";
 import { requireApiUser } from "@/lib/auth";
 
 const payloadSchema = z.object({ aiEnabled: z.boolean() });
@@ -9,7 +9,7 @@ export async function POST(request: Request) {
   try {
     const user = await requireApiUser();
     const payload = payloadSchema.parse(await request.json());
-    await ensureUserSeeded(user);
+    await ensureProfile(user);
     const saved = await run(
       getDb()
         .from("profiles")
