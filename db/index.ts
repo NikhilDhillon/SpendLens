@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "./types";
+import { applyTransferChoices } from "@/lib/transfers";
 
 /** Supabase's default limit on the rows one request returns. */
 const PAGE_SIZE = 1000;
@@ -52,15 +53,27 @@ export async function runAll<T>(
   }
 }
 
-export function listTransactions(userId: string) {
+/** A user's transactions, with their choices about transfers applied. */
+export async function listTransactions(userId: string) {
   const db = getDb();
-  return runAll((from, to) =>
-    db
-      .from("transactions")
-      .select()
-      .eq("user_id", userId)
-      .order("date", { ascending: false })
-      .order("id")
-      .range(from, to),
-  );
+  const [transactions, choices] = await Promise.all([
+    runAll((from, to) =>
+      db
+        .from("transactions")
+        .select()
+        .eq("user_id", userId)
+        .order("date", { ascending: false })
+        .order("id")
+        .range(from, to),
+    ),
+    runAll((from, to) =>
+      db
+        .from("category_overrides")
+        .select("transaction_id, original_category, selected_category, updated_at")
+        .eq("user_id", userId)
+        .order("transaction_id")
+        .range(from, to),
+    ),
+  ]);
+  return applyTransferChoices(transactions, choices);
 }
