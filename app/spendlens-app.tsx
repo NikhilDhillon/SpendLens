@@ -813,6 +813,7 @@ function SpendLensShell({
               month={month}
               transactions={visibleTransactions}
               accounts={accounts}
+              onConnect={() => setShowConnect(true)}
               searchTerm={searchTerm}
               onSearchChange={setSearchTerm}
               categoryFilter={categoryFilter}
@@ -1558,6 +1559,7 @@ function TransactionsView({
   onAccountFilter,
   onSelectTransaction,
   onExport,
+  onConnect,
 }: {
   month: string;
   transactions: Transaction[];
@@ -1570,7 +1572,16 @@ function TransactionsView({
   onAccountFilter: (value: string) => void;
   onSelectTransaction: (transaction: Transaction) => void;
   onExport: () => void;
+  onConnect: () => void;
 }) {
+  if (accounts.length === 0) {
+    return (
+      <ConnectFirst title="No transactions yet" onConnect={onConnect}>
+        Connect a bank or card and your transactions will appear here.
+      </ConnectFirst>
+    );
+  }
+
   const sorted = [...transactions].sort((a, b) => b.date.localeCompare(a.date));
   const groups: Array<{ date: string; items: Transaction[] }> = [];
   for (const transaction of sorted) {
