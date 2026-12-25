@@ -15,7 +15,8 @@ export default async function Home() {
       initialDisplayName={user.displayName}
       email={user.email}
       realBanks={usesRealBanks()}
-      currentMonth={new Date().toISOString().slice(0, 7)}
+      today={new Date().toISOString().slice(0, 10)}
+      initialMonthStartDay={user.monthStartDay}
     />
   );
 }

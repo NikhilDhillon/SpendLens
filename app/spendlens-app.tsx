@@ -7,6 +7,7 @@ import {
   CarFront,
   ChartColumn,
   Check,
+  CalendarDays,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -64,12 +65,23 @@ import {
   calculateMonthlySummary,
   categoryBreakdown,
   formatCurrency,
-  monthLabel,
   normalizeSpendingCategory,
   totalNetWorth,
   transactionsForMonth,
 } from "@/lib/finance";
 import { ASK_ENABLED } from "@/lib/features";
+import {
+  inMonth,
+  inMonthOfYear,
+  LAST_START_DAY,
+  monthLabel,
+  monthName,
+  monthOf,
+  monthRange,
+  monthShortName,
+  ordinal,
+  previousMonth,
+} from "@/lib/months";
 import type { Account, AccountType, Transaction } from "@/lib/types";
 
 type View = "overview" | "transactions" | "accounts" | "ask" | "settings";
@@ -159,33 +171,20 @@ function syncProblem({ failed }: SyncReport) {
   return null;
 }
 
-/** Newest month with activity, or undefined when there is none. */
 /** The category a transaction is filtered by, with unknown ones as Misc. */
 function filterCategory({ category }: Transaction) {
   return normalizeSpendingCategory(category) ?? category;
 }
 
-function latestMonth(transactions: Transaction[]) {
+/** Newest month with activity, or undefined when there is none. */
+function latestMonth(transactions: Transaction[], startDay: number) {
   return transactions
-    .map(({ date }) => date.slice(0, 7))
+    .map(({ date }) => monthOf(date, startDay))
     .sort()
     .at(-1);
 }
 
 /* ---------- small display helpers (presentation only) ---------- */
-
-function previousMonth(month: string) {
-  const date = new Date(`${month}-01T12:00:00Z`);
-  date.setUTCMonth(date.getUTCMonth() - 1);
-  return date.toISOString().slice(0, 7);
-}
-
-function monthName(month: string) {
-  return new Intl.DateTimeFormat("en-CA", {
-    month: "long",
-    timeZone: "UTC",
-  }).format(new Date(`${month}-01T12:00:00Z`));
-}
 
 function shortDate(date: string) {
   return new Intl.DateTimeFormat("en-CA", {
@@ -280,9 +279,13 @@ function Money({ amount, className }: { amount: number; className?: string }) {
   );
 }
 
-function pendingSpending(transactions: Transaction[], month: string) {
+function pendingSpending(
+  transactions: Transaction[],
+  month: string,
+  startDay: number,
+) {
   return Math.abs(
-    transactionsForMonth(transactions, month)
+    transactionsForMonth(transactions, month, startDay)
       .filter(
         (transaction) =>
           transaction.status === "pending" &&
@@ -297,16 +300,26 @@ function pendingSpending(transactions: Transaction[], month: string) {
 function buildInsight(
   transactions: Transaction[],
   month: string,
+  startDay: number,
   summary: ReturnType<typeof calculateMonthlySummary>,
 ) {
-  const current = categoryBreakdown(transactions, month);
-  const previous = categoryBreakdown(transactions, previousMonth(month));
-  const previousName = monthName(previousMonth(month));
+  const current = categoryBreakdown(transactions, month, startDay);
+  const previous = categoryBreakdown(
+    transactions,
+    previousMonth(month),
+    startDay,
+  );
+  // Two sets of dates in one sentence would be hard to read.
+  const custom = startDay !== 1;
+  const previousName = custom
+    ? "the month before"
+    : monthName(previousMonth(month), startDay);
+  const inPrevious = custom ? previousName : `in ${previousName}`;
   const overall =
     summary.previousSpending > 0
       ? ` Overall you spent ${Math.abs(summary.changePercent).toFixed(1)}% ${
           summary.changePercent <= 0 ? "less" : "more"
-        } than in ${previousName}.`
+        } than ${inPrevious}.`
       : "";
 
   let biggest:
@@ -342,7 +355,7 @@ function buildInsight(
             : `is down ${change}%`;
     return {
       headline: `${biggest.category} ${phrase} compared with ${previousName}.`,
-      body: `${formatCurrency(biggest.now)} this month, compared with ${formatCurrency(biggest.before)} in ${previousName}.${overall}`,
+      body: `${formatCurrency(biggest.now)} this month, compared with ${formatCurrency(biggest.before)} ${inPrevious}.${overall}`,
     };
   }
 
@@ -350,7 +363,7 @@ function buildInsight(
   if (top && summary.spending > 0) {
     return {
       headline: `${top.category} was your biggest category.`,
-      body: `${formatCurrency(top.amount)}, which is ${((top.amount / summary.spending) * 100).toFixed(0)}% of what you spent in ${monthName(month)}.${overall}`,
+      body: `${formatCurrency(top.amount)}, which is ${((top.amount / summary.spending) * 100).toFixed(0)}% of what you spent ${inMonth(month, startDay)}.${overall}`,
     };
   }
 
@@ -364,6 +377,7 @@ function downloadCsv(
   transactions: Transaction[],
   accounts: Account[],
   month: string,
+  startDay: number,
 ) {
   const escape = (value: string) => `"${value.replace(/"/g, '""')}"`;
   const header = [
@@ -393,7 +407,11 @@ function downloadCsv(
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `spendlens-${month}.csv`;
+  const { start, end } = monthRange(month, startDay);
+  link.download =
+    startDay === 1
+      ? `spendlens-${month}.csv`
+      : `spendlens-${start}-to-${end}.csv`;
   link.click();
   URL.revokeObjectURL(url);
 }
@@ -413,7 +431,9 @@ function readStoredTheme(): Theme {
 type SpendLensAppProps = {
   initialDisplayName?: string;
   realBanks: boolean;
-  currentMonth: string;
+  /** YYYY-MM-DD */
+  today: string;
+  initialMonthStartDay: number;
   email: string;
 };
 
@@ -427,15 +447,24 @@ export function SpendLensApp({ realBanks, ...props }: SpendLensAppProps) {
 
 function SpendLensShell({
   initialDisplayName = "",
-  currentMonth,
+  today,
+  initialMonthStartDay,
   email,
 }: Omit<SpendLensAppProps, "realBanks">) {
   const [view, setView] = useState<View>("overview");
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [month, setMonth] = useState(currentMonth);
   /** Once someone picks a month, new data must not move them off it. */
-  const monthPicked = useRef(false);
+  const [pickedMonth, setPickedMonth] = useState<string | null>(null);
+  const [startDay, setStartDay] = useState(initialMonthStartDay);
+  const [savingStartDay, setSavingStartDay] = useState(false);
+  const month = useMemo(
+    () =>
+      pickedMonth ??
+      latestMonth(transactions, startDay) ??
+      monthOf(today, startDay),
+    [pickedMonth, transactions, startDay, today],
+  );
   const [loadState, setLoadState] = useState<"loading" | "ready" | "failed">(
     "loading",
   );
@@ -491,8 +520,6 @@ function SpendLensShell({
         current &&
         (payload.transactions.find(({ id }) => id === current.id) ?? current),
     );
-    const latest = latestMonth(payload.transactions);
-    if (latest && !monthPicked.current) setMonth(latest);
   }, []);
 
   const refreshFinancialData = useCallback(async () => {
@@ -582,6 +609,32 @@ function SpendLensShell({
     }
   }
 
+  async function saveStartDay(next: number) {
+    if (savingStartDay || next === startDay) return;
+    const previousPick = pickedMonth;
+    setSavingStartDay(true);
+    setStartDay(next);
+    // The same name now covers other dates, so go back to the newest month.
+    setPickedMonth(null);
+    try {
+      const response = await fetch("/api/settings", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ monthStartDay: next }),
+      });
+      if (!response.ok) throw new Error();
+      showToast(`Months now start on the ${ordinal(next)}`);
+    } catch {
+      setStartDay(startDay);
+      setPickedMonth(previousPick);
+      showToast(
+        `Couldn't save that. Months still start on the ${ordinal(startDay)}.`,
+      );
+    } finally {
+      setSavingStartDay(false);
+    }
+  }
+
   async function syncAccounts() {
     if (syncing) return;
     setSyncing(true);
@@ -618,22 +671,27 @@ function SpendLensShell({
   }
 
   const summary = useMemo(
-    () => calculateMonthlySummary(transactions, month),
-    [transactions, month],
+    () => calculateMonthlySummary(transactions, month, startDay),
+    [transactions, month, startDay],
   );
   const categories = useMemo(
-    () => categoryBreakdown(transactions, month),
-    [transactions, month],
+    () => categoryBreakdown(transactions, month, startDay),
+    [transactions, month, startDay],
   );
   /** Months with activity, newest first. The month on screen is always included. */
   const monthOptions = useMemo(
     () =>
-      [...new Set([month, ...transactions.map(({ date }) => date.slice(0, 7))])]
+      [
+        ...new Set([
+          month,
+          ...transactions.map(({ date }) => monthOf(date, startDay)),
+        ]),
+      ]
         .sort()
         .reverse(),
-    [transactions, month],
+    [transactions, month, startDay],
   );
-  const monthTransactions = transactionsForMonth(transactions, month);
+  const monthTransactions = transactionsForMonth(transactions, month, startDay);
   /** Only categories with activity this month, plus one already picked. */
   const usedCategories = Object.keys(categoryColors).filter(
     (category) =>
@@ -792,11 +850,9 @@ function SpendLensShell({
         activeView={view}
         onNavigate={navigate}
         month={month}
+        startDay={startDay}
         monthOptions={monthOptions}
-        onMonthChange={(next) => {
-          monthPicked.current = true;
-          setMonth(next);
-        }}
+        onMonthChange={setPickedMonth}
         onConnect={() => setShowConnect(true)}
         email={email}
         onSignOut={() => void signOut()}
@@ -831,6 +887,7 @@ function SpendLensShell({
           {loadState === "ready" && view === "overview" && (
             <Overview
               month={month}
+              startDay={startDay}
               summary={summary}
               categories={categories}
               accounts={accounts}
@@ -846,6 +903,7 @@ function SpendLensShell({
           {loadState === "ready" && view === "transactions" && (
             <TransactionsView
               month={month}
+              startDay={startDay}
               transactions={visibleTransactions}
               categories={usedCategories}
               monthIsEmpty={monthTransactions.length === 0}
@@ -859,7 +917,7 @@ function SpendLensShell({
               onAccountFilter={setAccountFilter}
               onSelectTransaction={setSelectedTransaction}
               onExport={() => {
-                downloadCsv(visibleTransactions, accounts, month);
+                downloadCsv(visibleTransactions, accounts, month, startDay);
                 showToast(
                   `Exported ${visibleTransactions.length} transactions`,
                 );
@@ -880,6 +938,7 @@ function SpendLensShell({
           {ASK_ENABLED && loadState === "ready" && view === "ask" && (
             <AskView
               month={month}
+              startDay={startDay}
               transactions={transactions}
               aiEnabled={aiEnabled}
               onToast={showToast}
@@ -893,6 +952,9 @@ function SpendLensShell({
               }
               theme={theme}
               onThemeChange={setTheme}
+              startDay={startDay}
+              savingStartDay={savingStartDay}
+              onStartDayChange={(next) => void saveStartDay(next)}
               aiEnabled={aiEnabled}
               onAiEnabledChange={(next) => void saveAiEnabled(next)}
               onManage={() => navigate("accounts")}
@@ -944,10 +1006,12 @@ function SpendLensShell({
 
 function MonthPicker({
   month,
+  startDay,
   options,
   onChange,
 }: {
   month: string;
+  startDay: number;
   /** Selectable months as YYYY-MM, newest first. */
   options: string[];
   onChange: (value: string) => void;
@@ -1008,7 +1072,7 @@ function MonthPicker({
       <div className="month-stepper" role="group" aria-label="Reporting month">
         <button
           type="button"
-          aria-label={older ? `Show ${monthLabel(older)}` : "No earlier month"}
+          aria-label={older ? `Show ${monthLabel(older, startDay)}` : "No earlier month"}
           disabled={!older}
           onClick={() => step(older)}
         >
@@ -1027,13 +1091,15 @@ function MonthPicker({
           }}
         >
           <span aria-live="polite">
-            <span className="month-long">{monthName(month)}</span>
-            <span className="month-short">{monthName(month).slice(0, 3)}</span>
+            <span className="month-long">{monthName(month, startDay)}</span>
+            <span className="month-short">
+              {monthShortName(month, startDay)}
+            </span>
           </span>
         </button>
         <button
           type="button"
-          aria-label={newer ? `Show ${monthLabel(newer)}` : "No later month"}
+          aria-label={newer ? `Show ${monthLabel(newer, startDay)}` : "No later month"}
           disabled={!newer}
           onClick={() => step(newer)}
         >
@@ -1072,8 +1138,8 @@ function MonthPicker({
                   ref={value === month ? selectedRef : undefined}
                   aria-label={
                     available
-                      ? monthLabel(value)
-                      : `${monthLabel(value)}, no activity`
+                      ? monthLabel(value, startDay)
+                      : `${monthLabel(value, startDay)}, no activity`
                   }
                   aria-pressed={value === month}
                   disabled={!available}
@@ -1082,7 +1148,7 @@ function MonthPicker({
                     triggerRef.current?.focus();
                   }}
                 >
-                  {monthName(value).slice(0, 3)}
+                  {monthShortName(value, startDay)}
                 </button>
               );
             })}
@@ -1097,6 +1163,7 @@ function TopNav({
   activeView,
   onNavigate,
   month,
+  startDay,
   monthOptions,
   onMonthChange,
   onConnect,
@@ -1108,6 +1175,7 @@ function TopNav({
   activeView: View;
   onNavigate: (view: View) => void;
   month: string;
+  startDay: number;
   monthOptions: string[];
   onMonthChange: (value: string) => void;
   onConnect: () => void;
@@ -1172,6 +1240,7 @@ function TopNav({
         <div className="topnav-actions">
           <MonthPicker
             month={month}
+            startDay={startDay}
             options={monthOptions}
             onChange={onMonthChange}
           />
@@ -1283,6 +1352,7 @@ function ConnectFirst({
 
 function Overview({
   month,
+  startDay,
   summary,
   categories,
   accounts,
@@ -1295,6 +1365,7 @@ function Overview({
   displayName,
 }: {
   month: string;
+  startDay: number;
   summary: ReturnType<typeof calculateMonthlySummary>;
   categories: ReturnType<typeof categoryBreakdown>;
   accounts: Account[];
@@ -1308,12 +1379,12 @@ function Overview({
 }) {
   const changeIsDown = summary.changePercent < 0;
   const changeAmount = Math.abs(summary.spending - summary.previousSpending);
-  const pending = pendingSpending(transactions, month);
-  const insight = buildInsight(transactions, month, summary);
+  const pending = pendingSpending(transactions, month, startDay);
+  const insight = buildInsight(transactions, month, startDay, summary);
   const kept = summary.net;
   const jarFill =
     summary.income > 0 ? Math.min(Math.max(kept / summary.income, 0), 1) : 0;
-  const monthTransactions = transactionsForMonth(transactions, month);
+  const monthTransactions = transactionsForMonth(transactions, month, startDay);
   const recent = [...monthTransactions]
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, 5);
@@ -1332,12 +1403,12 @@ function Overview({
     : undefined;
   const tone =
     monthTransactions.length === 0
-      ? `Nothing in ${monthName(month)} yet.`
+      ? `Nothing ${inMonth(month, startDay)} yet.`
       : kept < 0
-        ? `${monthName(month)} has been a heavier month.`
+        ? `${monthName(month, startDay)} has been a heavier month.`
         : changeIsDown
-          ? `${monthName(month)} is looking good.`
-          : `${monthName(month)} is on track.`;
+          ? `${monthName(month, startDay)} is looking good.`
+          : `${monthName(month, startDay)} is on track.`;
 
   if (monthTransactions.length === 0 && accounts.length === 0) {
     return (
@@ -1483,7 +1554,7 @@ function Overview({
                     {selectedCategoryTransactions.length === 1
                       ? "transaction"
                       : "transactions"}{" "}
-                    in {monthLabel(month)}
+                    {inMonthOfYear(month, startDay)}
                   </p>
                 </div>
                 <div className="category-focus-total">
@@ -1502,7 +1573,7 @@ function Overview({
               />
               {selectedCategoryTransactions.length === 0 && (
                 <div className="empty-inline">
-                  No transactions in this category for {monthLabel(month)}.
+                  No transactions in this category {inMonthOfYear(month, startDay)}.
                 </div>
               )}
             </section>
@@ -1516,7 +1587,7 @@ function Overview({
               </div>
               {categories.length === 0 ? (
                 <div className="empty-inline">
-                  No settled spending in {monthLabel(month)} yet.
+                  No settled spending {inMonthOfYear(month, startDay)} yet.
                 </div>
               ) : (
                 <div className="tile-grid">
@@ -1587,6 +1658,7 @@ function Overview({
 
 function TransactionsView({
   month,
+  startDay,
   transactions,
   categories,
   monthIsEmpty,
@@ -1602,6 +1674,7 @@ function TransactionsView({
   onConnect,
 }: {
   month: string;
+  startDay: number;
   transactions: Transaction[];
   categories: string[];
   /** True when the month has no activity at all, whatever the filters. */
@@ -1657,8 +1730,8 @@ function TransactionsView({
             {transactions.length}{" "}
             {transactions.length === 1 ? "transaction" : "transactions"} across{" "}
             {accounts.length}{" "}
-            {accounts.length === 1 ? "account" : "accounts"} in{" "}
-            {monthLabel(month)}.
+            {accounts.length === 1 ? "account" : "accounts"}{" "}
+            {inMonthOfYear(month, startDay)}.
           </p>
         </div>
         <div className="heading-aside">
@@ -1766,7 +1839,7 @@ function TransactionsView({
           </span>
           <h3>
             {monthIsEmpty
-              ? `Nothing in ${monthName(month)} yet`
+              ? `Nothing ${inMonth(month, startDay)} yet`
               : "No matching transactions"}
           </h3>
           <p>
@@ -2048,11 +2121,13 @@ function AccountsView({
 
 function AskView({
   month,
+  startDay,
   transactions,
   aiEnabled,
   onToast,
 }: {
   month: string;
+  startDay: number;
   transactions: Transaction[];
   aiEnabled: boolean | null;
   onToast: (message: string) => void;
@@ -2063,7 +2138,7 @@ function AskView({
   >([
     {
       role: "assistant",
-      text: `I can help you understand your ${monthLabel(month)} activity. I only use read-only, user-scoped financial summaries.`,
+      text: `I can help you understand your activity ${inMonthOfYear(month, startDay)}. I only use read-only, user-scoped financial summaries.`,
     },
   ]);
   const [thinking, setThinking] = useState(false);
@@ -2098,7 +2173,12 @@ function AskView({
         { role: "assistant", text: payload.answer! },
       ]);
     } catch {
-      const answer = answerFinancialQuestion(trimmed, transactions, month);
+      const answer = answerFinancialQuestion(
+        trimmed,
+        transactions,
+        month,
+        startDay,
+      );
       setMessages((current) => [
         ...current,
         { role: "assistant", text: answer },
@@ -2251,6 +2331,9 @@ function SettingsView({
   institutionCount,
   theme,
   onThemeChange,
+  startDay,
+  savingStartDay,
+  onStartDayChange,
   aiEnabled,
   onAiEnabledChange,
   onManage,
@@ -2263,6 +2346,9 @@ function SettingsView({
   institutionCount: number;
   theme: Theme;
   onThemeChange: (theme: Theme) => void;
+  startDay: number;
+  savingStartDay: boolean;
+  onStartDayChange: (startDay: number) => void;
   aiEnabled: boolean | null;
   onAiEnabledChange: (next: boolean) => void;
   onManage: () => void;
@@ -2286,8 +2372,8 @@ function SettingsView({
           <h1>Settings</h1>
           <p>
             {ASK_ENABLED
-              ? "Connected data, the assistant, appearance and your session."
-              : "Connected data, appearance and your session."}
+              ? "Connected data, the assistant, months, appearance and your session."
+              : "Connected data, months, appearance and your session."}
           </p>
         </div>
       </section>
@@ -2355,6 +2441,37 @@ function SettingsView({
           >
             Export data
           </button>
+        </article>
+
+        <h2 className="settings-group">Months</h2>
+        <article className="card settings-card">
+          <span className="settings-icon" aria-hidden="true">
+            <CalendarDays size={19} />
+          </span>
+          <div>
+            <h3 id="start-day-label">Month starts on</h3>
+            <p id="start-day-hint">
+              {startDay === 1
+                ? "Pick another day to match a card statement."
+                : `Each month runs from the ${ordinal(startDay)} to the ${ordinal(startDay - 1)} of the next month.`}
+            </p>
+          </div>
+          <div className="select-pill start-day">
+            <select
+              aria-labelledby="start-day-label"
+              aria-describedby="start-day-hint"
+              value={startDay}
+              disabled={savingStartDay}
+              onChange={(event) => onStartDayChange(Number(event.target.value))}
+            >
+              {Array.from({ length: LAST_START_DAY }, (_, index) => (
+                <option key={index + 1} value={index + 1}>
+                  {ordinal(index + 1)}
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={15} aria-hidden="true" />
+          </div>
         </article>
 
         <h2 className="settings-group">Appearance</h2>

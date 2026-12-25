@@ -1,4 +1,5 @@
 import { categoryColors } from "./demo-data";
+import { inMonthOfYear, monthOf, monthRange, previousMonth } from "./months";
 import type {
   Account,
   CategoryTotal,
@@ -21,23 +22,12 @@ export function formatCurrency(
   return formatter.format(amount);
 }
 
-export function monthKey(date: string) {
-  return date.slice(0, 7);
-}
-
-export function monthLabel(value: string) {
-  return new Intl.DateTimeFormat("en-CA", {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(`${value}-01T12:00:00Z`));
-}
-
 export function transactionsForMonth(
   transactions: Transaction[],
   month: string,
+  startDay: number,
 ) {
-  return transactions.filter((transaction) => monthKey(transaction.date) === month);
+  return transactions.filter((transaction) => monthOf(transaction.date, startDay) === month);
 }
 
 export function normalizeSpendingCategory(category: string) {
@@ -53,12 +43,16 @@ export function normalizeSpendingCategory(category: string) {
 export function calculateMonthlySummary(
   transactions: Transaction[],
   month: string,
+  startDay: number,
 ): MonthlySummary {
-  const current = transactionsForMonth(transactions, month).filter(
+  const current = transactionsForMonth(transactions, month, startDay).filter(
     (transaction) => transaction.status === "posted" && !transaction.excluded,
   );
-  const previousMonth = previousMonthKey(month);
-  const previous = transactionsForMonth(transactions, previousMonth).filter(
+  const previous = transactionsForMonth(
+    transactions,
+    previousMonth(month),
+    startDay,
+  ).filter(
     (transaction) => transaction.status === "posted" && !transaction.excluded,
   );
 
@@ -86,10 +80,11 @@ export function calculateMonthlySummary(
 export function categoryBreakdown(
   transactions: Transaction[],
   month: string,
+  startDay: number,
 ): CategoryTotal[] {
   const totals = new Map<string, number>();
 
-  transactionsForMonth(transactions, month)
+  transactionsForMonth(transactions, month, startDay)
     .filter(
       (transaction) =>
         transaction.amount < 0 &&
@@ -118,10 +113,11 @@ export function categoryBreakdown(
 export function spendingTimeline(
   transactions: Transaction[],
   month: string,
+  startDay: number,
 ) {
-  const daily = new Map<number, number>();
+  const daily = new Map<string, number>();
 
-  transactionsForMonth(transactions, month)
+  transactionsForMonth(transactions, month, startDay)
     .filter(
       (transaction) =>
         transaction.amount < 0 &&
@@ -129,16 +125,25 @@ export function spendingTimeline(
         !transaction.excluded,
     )
     .forEach((transaction) => {
-      const day = Number(transaction.date.slice(8, 10));
-      daily.set(day, (daily.get(day) ?? 0) + Math.abs(transaction.amount));
+      daily.set(
+        transaction.date,
+        (daily.get(transaction.date) ?? 0) + Math.abs(transaction.amount),
+      );
     });
 
   let running = 0;
-  return Array.from({ length: 31 }, (_, index) => {
-    const day = index + 1;
-    running += daily.get(day) ?? 0;
-    return { day: `${day}`, spending: Number(running.toFixed(2)) };
-  });
+  const { start, end } = monthRange(month, startDay);
+  const timeline: Array<{ day: string; spending: number }> = [];
+  const day = new Date(`${start}T12:00:00Z`);
+  for (let date = start; date <= end; date = day.toISOString().slice(0, 10)) {
+    running += daily.get(date) ?? 0;
+    timeline.push({
+      day: `${day.getUTCDate()}`,
+      spending: Number(running.toFixed(2)),
+    });
+    day.setUTCDate(day.getUTCDate() + 1);
+  }
+  return timeline;
 }
 
 export function totalNetWorth(accounts: Account[]) {
@@ -149,19 +154,20 @@ export function answerFinancialQuestion(
   question: string,
   transactions: Transaction[],
   month: string,
+  startDay: number,
 ) {
   const normalized = question.toLowerCase();
-  const categories = categoryBreakdown(transactions, month);
-  const summary = calculateMonthlySummary(transactions, month);
-  const monthName = monthLabel(month);
+  const categories = categoryBreakdown(transactions, month, startDay);
+  const summary = calculateMonthlySummary(transactions, month, startDay);
+  const when = inMonthOfYear(month, startDay);
 
   if (normalized.includes("subscription")) {
-    const subscriptions = transactionsForMonth(transactions, month).filter(
+    const subscriptions = transactionsForMonth(transactions, month, startDay).filter(
       (transaction) =>
         transaction.category === "Subscriptions" && transaction.amount < 0,
     );
     const total = Math.abs(sum(subscriptions));
-    return `You have ${subscriptions.length} subscription charges in ${monthName}: ${subscriptions
+    return `You have ${subscriptions.length} subscription charges ${when}: ${subscriptions
       .map((transaction) => `${transaction.merchant} (${formatCurrency(Math.abs(transaction.amount))})`)
       .join(" and ")}. Together they total ${formatCurrency(total)}.`;
   }
@@ -170,13 +176,14 @@ export function answerFinancialQuestion(
     const dining = categories.find((item) => item.category === "Dining");
     const previousDining = categoryBreakdown(
       transactions,
-      previousMonthKey(month),
+      previousMonth(month),
+      startDay,
     ).find((item) => item.category === "Dining");
     const change =
       previousDining && dining
         ? ((dining.amount - previousDining.amount) / previousDining.amount) * 100
         : 0;
-    return `Dining spending is ${formatCurrency(dining?.amount ?? 0)} in ${monthName}, ${Math.abs(change).toFixed(0)}% ${change >= 0 ? "higher" : "lower"} than last month.`;
+    return `Dining spending is ${formatCurrency(dining?.amount ?? 0)} ${when}, ${Math.abs(change).toFixed(0)}% ${change >= 0 ? "higher" : "lower"} than last month.`;
   }
 
   if (
@@ -186,17 +193,11 @@ export function answerFinancialQuestion(
   ) {
     const top = categories[0];
     return top
-      ? `Your largest spending category in ${monthName} is ${top.category} at ${formatCurrency(top.amount)}. That is ${((top.amount / summary.spending) * 100).toFixed(0)}% of your settled spending.`
-      : `There is not enough settled spending data for ${monthName}.`;
+      ? `Your largest spending category ${when} is ${top.category} at ${formatCurrency(top.amount)}. That is ${((top.amount / summary.spending) * 100).toFixed(0)}% of your settled spending.`
+      : `There is not enough settled spending data ${when}.`;
   }
 
-  return `In ${monthName}, you received ${formatCurrency(summary.income)}, spent ${formatCurrency(summary.spending)}, and kept ${formatCurrency(summary.net)}.`;
-}
-
-function previousMonthKey(month: string) {
-  const date = new Date(`${month}-01T12:00:00Z`);
-  date.setUTCMonth(date.getUTCMonth() - 1);
-  return date.toISOString().slice(0, 7);
+  return `You received ${formatCurrency(summary.income)}, spent ${formatCurrency(summary.spending)}, and kept ${formatCurrency(summary.net)} ${when}.`;
 }
 
 function sum(transactions: Transaction[]) {

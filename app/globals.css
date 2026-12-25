@@ -367,7 +367,7 @@ h1, h2, h3, p { margin: 0; }
 .month-stepper button:disabled { opacity: 0.35; }
 .month-stepper .month-trigger {
   width: auto; min-width: 64px; padding: 0 8px; border-radius: 12px;
-  color: var(--ink); font-size: 15px; font-weight: 700;
+  color: var(--ink); font-size: 15px; font-weight: 700; white-space: nowrap;
 }
 .month-stepper .month-trigger[aria-expanded="true"] { background: var(--sunk); }
 .month-short { display: none; }
@@ -601,6 +601,7 @@ h1, h2, h3, p { margin: 0; }
   appearance: none; min-height: 52px; padding: 0 44px 0 18px; border: 0; border-radius: var(--r-pill);
   background: var(--surface); box-shadow: var(--shadow-1); font-weight: 700; color: var(--ink); max-width: 280px;
 }
+.settings-card .start-day select { min-height: 44px; background: var(--sunk); box-shadow: none; }
 .select-pill svg { position: absolute; right: 18px; pointer-events: none; color: var(--ink-3); }
 
 .chip-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 28px; }

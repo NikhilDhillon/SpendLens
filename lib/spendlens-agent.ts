@@ -12,6 +12,7 @@ import {
   totalNetWorth,
   transactionsForMonth,
 } from "@/lib/finance";
+import { monthOf } from "@/lib/months";
 import type { Account, Transaction } from "@/lib/types";
 
 export const SPENDLENS_MODEL = "openai/gpt-5.6-terra";
@@ -20,13 +21,18 @@ export function createSpendLensAgent(input: {
   apiKey: string;
   accounts: Account[];
   transactions: Transaction[];
+  startDay: number;
 }) {
   const gateway = createGateway({ apiKey: input.apiKey });
   const monthSchema = z.object({
     month: z
       .string()
       .regex(/^\d{4}-\d{2}$/)
-      .describe("Calendar month in YYYY-MM format"),
+      .describe(
+        input.startDay === 1
+          ? "Calendar month in YYYY-MM format"
+          : `Month in YYYY-MM format. Months start on day ${input.startDay}, so each runs into the next calendar month.`,
+      ),
   });
 
   return new ToolLoopAgent({
@@ -45,13 +51,13 @@ export function createSpendLensAgent(input: {
           "Calculate settled income, spending, net cash flow, and month-over-month change.",
         inputSchema: monthSchema,
         execute: async ({ month }) =>
-          calculateMonthlySummary(input.transactions, month),
+          calculateMonthlySummary(input.transactions, month, input.startDay),
       }),
       getCategoryBreakdown: tool({
-        description: "List spending totals by category for a calendar month.",
+        description: "List spending totals by category for a month.",
         inputSchema: monthSchema,
         execute: async ({ month }) =>
-          categoryBreakdown(input.transactions, month).map(
+          categoryBreakdown(input.transactions, month, input.startDay).map(
             ({ category, amount }) => ({ category, amount }),
           ),
       }),
@@ -65,6 +71,7 @@ export function createSpendLensAgent(input: {
           for (const transaction of transactionsForMonth(
             input.transactions,
             month,
+            input.startDay,
           )) {
             if (
               transaction.amount >= 0 ||
@@ -96,7 +103,8 @@ export function createSpendLensAgent(input: {
           input.transactions
             .filter(
               (transaction) =>
-                (!month || transaction.date.startsWith(month)) &&
+                (!month ||
+                  monthOf(transaction.date, input.startDay) === month) &&
                 `${transaction.merchant} ${transaction.description}`
                   .toLowerCase()
                   .includes(query.toLowerCase()),
@@ -134,10 +142,11 @@ export function formatAgentFallback(
   question: string,
   transactions: Transaction[],
   month: string,
+  startDay: number,
 ) {
   const normalized = question.toLowerCase();
-  const summary = calculateMonthlySummary(transactions, month);
-  const categories = categoryBreakdown(transactions, month);
+  const summary = calculateMonthlySummary(transactions, month, startDay);
+  const categories = categoryBreakdown(transactions, month, startDay);
   if (/category|most|spend/i.test(normalized) && categories[0]) {
     return `${categories[0].category} was your largest spending category at ${formatCurrency(categories[0].amount)}. Total settled spending was ${formatCurrency(summary.spending)}.`;
   }

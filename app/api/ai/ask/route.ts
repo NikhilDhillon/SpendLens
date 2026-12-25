@@ -45,6 +45,7 @@ export async function POST(request: Request) {
           body.question,
           financialData.transactions,
           body.month,
+          user.monthStartDay,
         ),
         mode: "deterministic",
       });
@@ -69,6 +70,7 @@ export async function POST(request: Request) {
     const agent = createSpendLensAgent({
       apiKey: process.env.AI_GATEWAY_API_KEY,
       ...financialData,
+      startDay: user.monthStartDay,
     });
     const result = await agent.generate({
       prompt: `Selected reporting month: ${body.month}\nUser question: ${body.question}`,
