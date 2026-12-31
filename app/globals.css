@@ -1035,6 +1035,16 @@ h1, h2, h3, p { margin: 0; }
   *, *::before, *::after {
     animation-duration: 1ms !important; animation-iteration-count: 1 !important;
     transition-duration: 1ms !important; scroll-behavior: auto !important;
+.password-field { display: flex; flex-direction: column; gap: 6px; }
+.password-field > div { position: relative; }
+.password-field input { width: 100%; padding-right: 52px; }
+.password-field button {
+  position: absolute; top: 0; right: 0; bottom: 0; display: grid; place-items: center; width: 48px;
+  border: 0; border-radius: var(--r-sm); background: none; color: var(--ink-2);
+}
+.password-field button:hover { color: var(--ink); }
+/* Browsers paint filled-in passwords pale yellow or blue, in dark mode too. */
+.password-field input:autofill + button { color: #2b2533; }
   }
   ::view-transition-old(root), ::view-transition-new(root) { animation: none !important; }
 }

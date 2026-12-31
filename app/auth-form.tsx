@@ -1,6 +1,12 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { Eye, EyeOff } from "lucide-react";
+import {
+  type ComponentProps,
+  type FormEvent,
+  useEffect,
+  useState,
+} from "react";
 
 const copy = {
   "sign-in": {
@@ -131,31 +137,21 @@ export function AuthForm({
               </label>
             )}
             {fields.includes("password") && (
-              <label>
-                Password
-                <input
-                  name="password"
-                  type="password"
-                  autoComplete="current-password"
-                  maxLength={200}
-                  required
-                />
-              </label>
+              <PasswordField
+                label="Password"
+                autoComplete="current-password"
+                maxLength={200}
+              />
             )}
             {fields.includes("new-password") && (
               <>
-                <label>
-                  {mode === "sign-up" ? "Password" : "New password"}
-                  <input
-                    name="password"
-                    type="password"
-                    autoComplete="new-password"
-                    minLength={10}
-                    maxLength={72}
-                    aria-describedby="password-hint"
-                    required
-                  />
-                </label>
+                <PasswordField
+                  label={mode === "sign-up" ? "Password" : "New password"}
+                  autoComplete="new-password"
+                  minLength={10}
+                  maxLength={72}
+                  aria-describedby="password-hint"
+                />
                 <small id="password-hint">At least 10 characters.</small>
               </>
             )}
@@ -183,5 +179,38 @@ export function AuthForm({
         )}
       </div>
     </main>
+  );
+}
+
+/** A password that can be shown while typing it. */
+function PasswordField({
+  label,
+  ...input
+}: { label: string } & ComponentProps<"input">) {
+  const [shown, setShown] = useState(false);
+  return (
+    <div className="password-field">
+      <label htmlFor="password">{label}</label>
+      <div>
+        <input
+          {...input}
+          id="password"
+          name="password"
+          type={shown ? "text" : "password"}
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          required
+        />
+        <button
+          type="button"
+          aria-label={shown ? "Hide password" : "Show password"}
+          title={shown ? "Hide password" : "Show password"}
+          onClick={() => setShown(!shown)}
+        >
+          {shown ? <EyeOff size={19} /> : <Eye size={19} />}
+        </button>
+      </div>
+    </div>
   );
 }
