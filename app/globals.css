@@ -825,8 +825,8 @@ button.expense-main:focus-visible .expense-mark svg { opacity: 1; }
 .split-result { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 0; padding: 14px 16px; border-radius: 20px; background: var(--sunk); }
 .split-result dt { color: var(--ink-2); font-size: 14px; font-weight: 600; }
 .split-result dd { margin: 4px 0 0; font: 600 22px/1.2 var(--f-display); }
-.split-custom { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; }
-.split-custom label { font-weight: 600; }
+.split-custom { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto; align-items: end; gap: 8px 12px; }
+.split-custom label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; }
 .split-custom input {
   width: 100%; min-width: 0; min-height: 48px; padding: 0 14px; border: 1.5px solid var(--line-2); border-radius: var(--r-sm);
   background: var(--sunk); color: var(--ink); font-size: 16px; font-weight: 500;

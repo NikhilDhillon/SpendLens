@@ -3619,6 +3619,12 @@ function CountTransfer({
   );
 }
 
+/** Reads part of an amount, which can be nothing or all of it. */
+function readPart(text: string, total: number) {
+  const part = /^\s*\$?0+(\.0*)?\s*$/.test(text) ? 0 : readAmount(text);
+  return part !== null && part <= total ? part : null;
+}
+
 /** The number of people offered for an equal split, the user included. */
 const SPLIT_SIZES = [1, 2, 3, 4, 5, 6];
 
@@ -3634,16 +3640,28 @@ function SplitExpense({
 }) {
   const { split, merchant, transfer } = transaction;
   const [custom, setCustom] = useState(split ? !split.people : false);
-  const [text, setText] = useState(
-    split && !split.people ? split.share.toFixed(2) : "",
-  );
+  const [mine, setMine] = useState((-ownAmount(transaction)).toFixed(2));
+  const [others, setOthers] = useState(coveredAmount(transaction).toFixed(2));
   const [saving, setSaving] = useState(false);
   const people = split ? split.people : 1;
   const total = Math.abs(transaction.amount);
   const covered = coveredAmount(transaction);
   const source = transactions.find(({ id }) => id === split?.from);
-  const share = readAmount(text) ?? (/^\s*\$?0+(\.0*)?\s*$/.test(text) ? 0 : null);
-  const valid = share !== null && share <= total;
+  const share = readPart(mine, total);
+  const saved = split && !split.people && split.share === share;
+
+  /** Starts from the split they have now. */
+  function startCustom() {
+    setMine((-ownAmount(transaction)).toFixed(2));
+    setOthers(covered.toFixed(2));
+    setCustom(true);
+  }
+
+  /** Filling in one part works out the other. */
+  function rest(text: string) {
+    const part = readPart(text, total);
+    return part === null ? "" : (total - part).toFixed(2);
+  }
 
   async function save(choice: SplitChoice) {
     if (saving) return;
@@ -3685,9 +3703,9 @@ function SplitExpense({
           role="radio"
           aria-checked={custom}
           className={`chip ${custom ? "is-on" : ""}`}
-          onClick={() => setCustom(true)}
+          onClick={() => !custom && startCustom()}
         >
-          Not equally
+          Custom
         </button>
       </div>
       {custom && (
@@ -3696,32 +3714,50 @@ function SplitExpense({
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
-            if (valid) void save({ share });
+            if (share !== null && !saved) void save({ share });
           }}
         >
-          <label htmlFor="split-share">Your share</label>
-          <input
-            id="split-share"
-            inputMode="decimal"
-            autoComplete="off"
-            placeholder="0.00"
-            value={text}
-            aria-describedby="split-share-hint"
-            onChange={(event) => setText(event.target.value)}
-          />
+          <label>
+            Me
+            <input
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="0.00"
+              value={mine}
+              aria-describedby="split-custom-hint"
+              onChange={(event) => {
+                setMine(event.target.value);
+                setOthers(rest(event.target.value));
+              }}
+            />
+          </label>
+          <label>
+            Others
+            <input
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="0.00"
+              value={others}
+              aria-describedby="split-custom-hint"
+              onChange={(event) => {
+                setOthers(event.target.value);
+                setMine(rest(event.target.value));
+              }}
+            />
+          </label>
           <button
             type="submit"
             className="btn btn-primary"
-            disabled={saving || !valid}
+            disabled={saving || share === null || Boolean(saved)}
           >
-            Save
+            {saved ? "Saved" : "Save"}
           </button>
-          <p id="split-share-hint" className="muted small">
-            {`Anything from $0 to ${formatCurrency(total)}.`}
+          <p id="split-custom-hint" className="muted small">
+            {`Fill in either one. They add up to ${formatCurrency(total)}.`}
           </p>
         </form>
       )}
-      {covered > 0 && (
+      {!custom && covered > 0 && (
         <dl className="split-result" aria-live="polite">
           <div>
             <dt>Your share</dt>
