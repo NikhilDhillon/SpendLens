@@ -4,6 +4,7 @@ import {
   budgetStatus,
   findFixedExpenses,
   newFixedExpenses,
+  togglePaid,
 } from "../lib/budget.ts";
 
 const spend = (date, merchant, amount, changes = {}) => ({
@@ -29,7 +30,7 @@ const today = "2026-12-24";
 
 test("sets fixed expenses aside until they are paid", () => {
   const budget = { amount: 2000, fixedExpenses: [rent, phone] };
-  const before = budgetStatus(budget, [spend("2026-12-03", "Market", 100)], false);
+  const before = budgetStatus(budget, [spend("2026-12-03", "Market", 100)], false, "2026-12");
   assert.equal(before.fixed, 950);
   assert.equal(before.other, 100);
   assert.equal(before.left, 950);
@@ -39,6 +40,7 @@ test("sets fixed expenses aside until they are paid", () => {
     budget,
     [spend("2026-12-03", "Market", 100), transfer("2026-12-01", 900)],
     false,
+    "2026-12",
   );
   assert.equal(after.left, 950);
   assert.deepEqual(after.expenses[0].paid, { date: "2026-12-01", amount: 900 });
@@ -50,6 +52,7 @@ test("shows how far over budget a month went", () => {
     { amount: 1000, fixedExpenses: [rent] },
     [transfer("2026-12-01", 900), spend("2026-12-03", "Market", 150.25)],
     false,
+    "2026-12",
   );
   assert.equal(status.left, -50.25);
 });
@@ -60,6 +63,7 @@ test("uses what a bill really cost", () => {
     { amount: 500, fixedExpenses: [hydro] },
     [spend("2026-12-03", "City Hydro", 95)],
     false,
+    "2026-12",
   );
   assert.equal(status.fixed, 95);
   assert.equal(status.other, 0);
@@ -67,7 +71,7 @@ test("uses what a bill really cost", () => {
 });
 
 test("only counts what was paid once the month is over", () => {
-  const status = budgetStatus({ amount: 2000, fixedExpenses: [rent] }, [], true);
+  const status = budgetStatus({ amount: 2000, fixedExpenses: [rent] }, [], true, "2026-12");
   assert.equal(status.fixed, 0);
   assert.equal(status.left, 2000);
 });
@@ -77,6 +81,7 @@ test("doesn't mistake another transfer for rent", () => {
     { amount: 2000, fixedExpenses: [rent] },
     [transfer("2026-12-05", 600), transfer("2026-12-06", 905)],
     false,
+    "2026-12",
   );
   assert.equal(status.expenses[0].paid.amount, 905);
   assert.equal(status.other, 600);
@@ -87,6 +92,7 @@ test("uses each payment for one fixed expense only", () => {
     { amount: 100, fixedExpenses: [{ name: "A", amount: 10 }, { name: "B", amount: 10 }] },
     [spend("2026-12-05", "Apps", 10)],
     false,
+    "2026-12",
   );
   assert.equal(status.expenses.filter(({ paid }) => paid).length, 1);
   assert.equal(status.fixed, 20);
@@ -100,6 +106,7 @@ test("prefers a bill over a purchase that cost the same", () => {
       spend("2026-12-15", "App Shop", 3.35, { category: "Subscriptions" }),
     ],
     false,
+    "2026-12",
   );
   assert.equal(status.expenses[0].paid.date, "2026-12-15");
   assert.equal(status.other, 3.35);
@@ -107,7 +114,7 @@ test("prefers a bill over a purchase that cost the same", () => {
 
 test("recognises added expenses by name or exact amount", () => {
   const paid = (item) =>
-    budgetStatus({ amount: 100, fixedExpenses: [phone] }, [item], false)
+    budgetStatus({ amount: 100, fixedExpenses: [phone] }, [item], false, "2026-12")
       .expenses[0].paid !== undefined;
   assert.ok(paid(spend("2026-12-05", "Maple Phone Co", 56)));
   assert.ok(paid(spend("2026-12-05", "Maple Mobile", 50)));
@@ -115,6 +122,35 @@ test("recognises added expenses by name or exact amount", () => {
   assert.ok(!paid(spend("2026-12-05", "Market", 50, { category: "Groceries" })));
   assert.ok(!paid(spend("2026-12-05", "Phone", 50, { status: "pending" })));
   assert.ok(!paid(spend("2026-12-05", "Phone", 50, { excluded: true })));
+});
+
+test("counts an expense marked as paid, in that month only", () => {
+  const budget = togglePaid(
+    { amount: 2000, fixedExpenses: [phone, rent] },
+    1,
+    "2026-12",
+  );
+  const [first, marked] = budgetStatus(budget, [], false, "2026-12").expenses;
+  assert.equal(first.paid, undefined);
+  assert.deepEqual(marked.paid, { amount: 900 });
+  // It still counts once the month is over, unlike one that was never paid.
+  assert.equal(budgetStatus(budget, [], true, "2026-12").fixed, 900);
+  assert.equal(budgetStatus(budget, [], true, "2026-11").fixed, 0);
+
+  const undone = togglePaid(budget, 1, "2026-12");
+  assert.equal(budgetStatus(undone, [], true, "2026-12").fixed, 0);
+});
+
+test("uses the real payment once it shows up for a marked expense", () => {
+  const status = budgetStatus(
+    togglePaid({ amount: 2000, fixedExpenses: [rent] }, 0, "2026-12"),
+    [transfer("2026-12-02", 910)],
+    false,
+    "2026-12",
+  );
+  assert.deepEqual(status.expenses[0].paid, { date: "2026-12-02", amount: 910 });
+  assert.equal(status.fixed, 910);
+  assert.equal(status.other, 0);
 });
 
 test("finds monthly payments, but not everyday shopping", () => {

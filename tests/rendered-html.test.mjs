@@ -23,7 +23,7 @@ test("defines the complete SpendLens dashboard experience", async () => {
   assert.match(dashboard, /Every spending category from this month/);
   assert.doesNotMatch(dashboard, /categories\.slice\(0, 4\)/);
   assert.match(dashboard, /All activity/);
-  assert.match(dashboard, /SpendLens insight/);
+  assert.match(dashboard, /Came in/);
   assert.match(dashboard, /Sandbox protected/);
   assert.match(dashboard, /Ask your money a question/);
   assert.match(demoData, /TD Canada Trust/);

@@ -7,6 +7,8 @@ export type FixedExpense = {
   amount: number;
   /** The merchant it was found under, which keeps working after a rename. */
   match?: string;
+  /** Months, such as "2026-12", that someone marked as paid themselves. */
+  paidMonths?: string[];
 };
 
 export type Budget = { amount: number; fixedExpenses: FixedExpense[] };
@@ -18,7 +20,12 @@ export type BudgetStatus = {
   other: number;
   /** Negative when over budget. */
   left: number;
-  expenses: Array<FixedExpense & { paid?: { date: string; amount: number } }>;
+  expenses: Array<
+    FixedExpense & {
+      /** Without a date when it was marked as paid by hand. */
+      paid?: { date?: string; amount: number };
+    }
+  >;
 };
 
 type Spending = Pick<
@@ -34,6 +41,8 @@ type Spending = Pick<
 >;
 
 export const MAX_FIXED_EXPENSES = 40;
+/** Ten years. The oldest marks are dropped first. */
+export const MAX_PAID_MONTHS = 120;
 
 /** Bills in these categories can change from month to month, such as hydro. */
 const BILLS = new Set(["Housing", "Utilities", "Subscriptions"]);
@@ -41,15 +50,34 @@ const BILLS = new Set(["Housing", "Utilities", "Subscriptions"]);
 const EVERYDAY = new Set(["Groceries", "Dining"]);
 const DAY = 86_400_000;
 
+/** Marks one fixed expense as paid in a month, or takes the mark away. */
+export function togglePaid(budget: Budget, index: number, month: string): Budget {
+  return {
+    ...budget,
+    fixedExpenses: budget.fixedExpenses.map((expense, position) => {
+      if (position !== index) return expense;
+      const months = expense.paidMonths ?? [];
+      return {
+        ...expense,
+        paidMonths: months.includes(month)
+          ? months.filter((item) => item !== month)
+          : [...months, month].sort().slice(-MAX_PAID_MONTHS),
+      };
+    }),
+  };
+}
+
 /**
  * Compares a month's spending with a budget. A fixed expense is set aside until
  * its payment shows up, and then that payment takes its place, so nothing is
  * counted twice. Once the month is over, only what was really paid counts.
+ * Expenses marked as paid count at their usual amount until a payment is found.
  */
 export function budgetStatus(
   budget: Budget,
   monthTransactions: Spending[],
   monthIsOver: boolean,
+  month: string,
 ): BudgetStatus {
   const spending = monthTransactions.filter(isSpending);
   const pairs = budget.fixedExpenses
@@ -79,8 +107,11 @@ export function budgetStatus(
 
   const expenses = budget.fixedExpenses.map((expense, index) => {
     const item = paid.get(index);
-    return item
-      ? { ...expense, paid: { date: item.date, amount: -item.amount } }
+    if (item) {
+      return { ...expense, paid: { date: item.date, amount: -item.amount } };
+    }
+    return expense.paidMonths?.includes(month)
+      ? { ...expense, paid: { amount: expense.amount } }
       : expense;
   });
   const fixed = expenses.reduce(

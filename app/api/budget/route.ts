@@ -2,7 +2,7 @@ import { z } from "zod";
 import { getDb, run } from "@/db";
 import { ensureProfile } from "@/db/seed";
 import { requireApiUser } from "@/lib/auth";
-import { MAX_FIXED_EXPENSES } from "@/lib/budget";
+import { MAX_FIXED_EXPENSES, MAX_PAID_MONTHS } from "@/lib/budget";
 
 const money = z.number().positive().max(10_000_000);
 const payloadSchema = z.object({
@@ -16,6 +16,10 @@ const payloadSchema = z.object({
             name: z.string().trim().min(1).max(60),
             amount: money,
             match: z.string().min(1).max(200).optional(),
+            paidMonths: z
+              .array(z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/))
+              .max(MAX_PAID_MONTHS)
+              .optional(),
           }),
         )
         .max(MAX_FIXED_EXPENSES),

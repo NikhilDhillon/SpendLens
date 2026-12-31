@@ -75,6 +75,7 @@ import {
   findFixedExpenses,
   MAX_FIXED_EXPENSES,
   newFixedExpenses,
+  togglePaid,
   type Budget,
   type BudgetStatus,
   type FixedExpense,
@@ -90,7 +91,6 @@ import {
   monthRange,
   monthShortName,
   ordinal,
-  previousMonth,
 } from "@/lib/months";
 import {
   latestStatement,
@@ -304,100 +304,6 @@ function Money({ amount, className }: { amount: number; className?: string }) {
       <span className="money-cents">{cents}</span>
     </span>
   );
-}
-
-function pendingSpending(
-  transactions: Transaction[],
-  month: string,
-  startDay: number,
-) {
-  return Math.abs(
-    transactionsForMonth(transactions, month, startDay)
-      .filter(
-        (transaction) =>
-          transaction.status === "pending" &&
-          transaction.amount < 0 &&
-          !transaction.excluded,
-      )
-      .reduce((total, transaction) => total + transaction.amount, 0),
-  );
-}
-
-/** A one-line insight computed from the month's own data. */
-function buildInsight(
-  transactions: Transaction[],
-  month: string,
-  startDay: number,
-  summary: ReturnType<typeof calculateMonthlySummary>,
-) {
-  const current = categoryBreakdown(transactions, month, startDay);
-  const previous = categoryBreakdown(
-    transactions,
-    previousMonth(month),
-    startDay,
-  );
-  // Two sets of dates in one sentence would be hard to read.
-  const custom = startDay !== 1;
-  const previousName = custom
-    ? "the month before"
-    : monthName(previousMonth(month), startDay);
-  const inPrevious = custom ? previousName : `in ${previousName}`;
-  const overall =
-    summary.previousSpending > 0
-      ? ` Overall you spent ${Math.abs(summary.changePercent).toFixed(1)}% ${
-          summary.changePercent <= 0 ? "less" : "more"
-        } than ${inPrevious}.`
-      : "";
-
-  let biggest:
-    | { category: string; now: number; before: number; diff: number }
-    | undefined;
-  for (const category of current) {
-    const before = previous.find(
-      (item) => item.category === category.category,
-    );
-    if (!before) continue;
-    const diff = category.amount - before.amount;
-    if (Math.abs(diff) < 1) continue;
-    if (!biggest || Math.abs(diff) > Math.abs(biggest.diff)) {
-      biggest = {
-        category: category.category,
-        now: category.amount,
-        before: before.amount,
-        diff,
-      };
-    }
-  }
-
-  if (biggest) {
-    const ratio = biggest.now / biggest.before;
-    const change = Math.abs((ratio - 1) * 100).toFixed(0);
-    const phrase =
-      ratio >= 1.8 && ratio <= 2.3
-        ? "roughly doubled"
-        : ratio > 2.3
-          ? `is ${ratio.toFixed(1)}× higher`
-          : ratio > 1
-            ? `is up ${change}%`
-            : `is down ${change}%`;
-    return {
-      headline: `${biggest.category} ${phrase} compared with ${previousName}.`,
-      body: `${formatCurrency(biggest.now)} this month, compared with ${formatCurrency(biggest.before)} ${inPrevious}.${overall}`,
-    };
-  }
-
-  const top = current[0];
-  if (top && summary.spending > 0) {
-    return {
-      headline: `${top.category} was your biggest category.`,
-      body: `${formatCurrency(top.amount)}, which is ${((top.amount / summary.spending) * 100).toFixed(0)}% of what you spent ${inMonth(month, startDay)}.${overall}`,
-    };
-  }
-
-  return {
-    headline: "Nothing to compare yet.",
-    body: "Once a few transactions settle, SpendLens will point out what changed.",
-  };
 }
 
 function downloadCsv(
@@ -669,7 +575,10 @@ function SpendLensShell({
     }
   }
 
-  async function saveBudget(next: Budget | null) {
+  async function saveBudget(
+    next: Budget | null,
+    message = next ? "Budget saved" : "Budget removed",
+  ) {
     try {
       const response = await fetch("/api/budget", {
         method: "POST",
@@ -683,7 +592,19 @@ function SpendLensShell({
     }
     setBudget(next);
     setEditingBudget(false);
-    showToast(next ? "Budget saved" : "Budget removed");
+    showToast(message);
+  }
+
+  async function toggleExpensePaid(index: number) {
+    if (!budget) return;
+    const next = togglePaid(budget, index, month);
+    const { name, paidMonths } = next.fixedExpenses[index];
+    await saveBudget(
+      next,
+      paidMonths?.includes(month)
+        ? `${name} marked as paid`
+        : `${name} is no longer marked as paid`,
+    );
   }
 
   async function saveCardDates(card: Account, dates: CardDates | null) {
@@ -971,7 +892,6 @@ function SpendLensShell({
               accounts={accounts}
               transactions={transactions}
               selectedCategory={selectedOverviewCategory}
-              onAsk={() => navigate("ask")}
               onConnect={() => setShowConnect(true)}
               onCategorySelect={showCategoryTransactions}
               onSelectTransaction={setSelectedTransaction}
@@ -980,6 +900,7 @@ function SpendLensShell({
               budget={budget}
               foundExpenses={foundExpenses}
               onEditBudget={() => setEditingBudget(true)}
+              onTogglePaid={toggleExpensePaid}
               displayName={displayName}
             />
           )}
@@ -1451,29 +1372,38 @@ function ConnectFirst({
 }
 
 /** What is left to spend this month, or how far over budget it went. */
-function BudgetCard({
+function BudgetSummary({
   budget,
+  month,
   transactions,
   end,
   today,
-  pending,
   onEdit,
+  onTogglePaid,
+  children,
 }: {
   budget: Budget;
+  month: string;
   /** The transactions of the month on screen. */
   transactions: Transaction[];
   /** The month's last day. */
   end: string;
   today: string;
-  pending: number;
   onEdit: () => void;
+  /** Takes the expense's position in the budget. */
+  onTogglePaid: (index: number) => Promise<void>;
+  /** Shown beside the budget. */
+  children: React.ReactNode;
 }) {
+  const [saving, setSaving] = useState(false);
+  const [showExpenses, setShowExpenses] = useState(false);
   const monthIsOver = end < today;
-  const { fixed, other, left, expenses } = budgetStatus(
-    budget,
-    transactions,
-    monthIsOver,
-  );
+  const status = budgetStatus(budget, transactions, monthIsOver, month);
+  const { fixed, other, left } = status;
+  const expenses = status.expenses.map((expense, index) => ({
+    ...expense,
+    index,
+  }));
   const over = left < 0;
   const daysLeft =
     Math.round((Date.parse(end) - Date.parse(today)) / 86_400_000) + 1;
@@ -1482,80 +1412,105 @@ function BudgetCard({
   const unpaid = expenses.filter((expense) => !expense.paid);
   const total = formatCurrency(budget.amount);
 
+  const note = over
+    ? fixed > budget.amount
+      ? "Your fixed expenses alone are more than that."
+      : !monthIsOver && unpaid.length > 0
+        ? "That's with the fixed expenses still to come."
+        : null
+    : monthIsOver
+      ? null
+      : daysLeft === 1
+        ? "Today is the last day of this month."
+        : `About ${formatCurrency(left / daysLeft)} a day for the next ${daysLeft} days.`;
+
+  // Each save sends the whole budget, so they go one at a time.
+  async function toggle(index: number) {
+    if (saving) return;
+    setSaving(true);
+    await onTogglePaid(index);
+    setSaving(false);
+  }
+
   return (
-    <article className={`card budget-card ${over ? "is-over" : ""}`}>
-      <div>
-        <span className="card-label">
-          {over ? "Over budget by" : monthIsOver ? "Left over" : "Left to spend"}
-        </span>
-        <Money amount={Math.abs(left)} className="hero-money" />
-        <p>
-          {over
-            ? fixed > budget.amount
-              ? `Your fixed expenses alone are more than your ${total} budget.`
-              : monthIsOver || unpaid.length === 0
-                ? `You spent more than your ${total} budget.`
-                : `That's with the fixed expenses still to come.`
-            : monthIsOver
-              ? `You stayed within your ${total} budget.`
-              : daysLeft === 1
-                ? "Today is the last day of this month."
-                : `About ${formatCurrency(left / daysLeft)} a day for the next ${daysLeft} days.`}
-        </p>
-        {pending > 0 && (
-          <p className="muted small">
-            {`${formatCurrency(pending)} still pending isn't counted yet.`}
-          </p>
-        )}
+    <div className={`budget-summary ${over ? "is-over" : ""}`}>
+      <div className="month-figures">
+        <div>
+          <span className="card-label">
+            {over
+              ? `Over your ${total} budget by`
+              : monthIsOver
+                ? `Left over from your ${total} budget`
+                : `Left of your ${total} budget`}
+          </span>
+          <Money amount={Math.abs(left)} className="hero-money" />
+          {note && <p>{note}</p>}
+        </div>
+        {children}
       </div>
-      <div className="budget-detail">
-        <span className="budget-bar" aria-hidden="true">
-          <i className="is-fixed" style={{ width: `${(fixed / scale) * 100}%` }} />
-          <i className="is-other" style={{ width: `${(other / scale) * 100}%` }} />
-        </span>
-        <span className="budget-legend">
-          <span>
-            <i className="dot is-fixed" /> Fixed{" "}
-            <strong className="num">{formatCurrency(fixed)}</strong>
-          </span>
-          <span>
-            <i className="dot is-other" /> Everything else{" "}
-            <strong className="num">{formatCurrency(other)}</strong>
-          </span>
-          <span>
-            Budget <strong className="num">{total}</strong>
-          </span>
-        </span>
+      <span className="budget-bar" aria-hidden="true">
+        <i className="is-fixed" style={{ width: `${(fixed / scale) * 100}%` }} />
+        <i className="is-other" style={{ width: `${(other / scale) * 100}%` }} />
+      </span>
+      <div className="budget-foot">
         {expenses.length > 0 && (
-          <details className="budget-expenses">
-            <summary>
-              <span>
-                Fixed expenses: {paid.length} of {expenses.length} paid
-              </span>
-              <ChevronDown size={15} aria-hidden="true" />
-            </summary>
-            <ExpenseGroup
-              title={monthIsOver ? "No payment seen" : "Still to come"}
-              expenses={unpaid}
-            />
-            <ExpenseGroup title="Paid" expenses={paid} />
-          </details>
+          <button
+            type="button"
+            className="budget-toggle"
+            aria-expanded={showExpenses}
+            aria-controls="fixed-expenses"
+            onClick={() => setShowExpenses(!showExpenses)}
+          >
+            <i className="dot is-fixed" /> Fixed expenses{" "}
+            <strong className="num">{formatCurrency(fixed)}</strong>
+            <span>
+              {paid.length} of {expenses.length} paid
+            </span>
+            <ChevronDown size={15} aria-hidden="true" />
+          </button>
         )}
+        <span>
+          <i className="dot is-other" /> Everything else{" "}
+          <strong className="num">{formatCurrency(other)}</strong>
+        </span>
         <button type="button" className="btn btn-soft btn-sm" onClick={onEdit}>
           Edit budget
         </button>
       </div>
-    </article>
+      {expenses.length > 0 && (
+        <div id="fixed-expenses" className="expense-groups" hidden={!showExpenses}>
+          <ExpenseGroup
+            title={monthIsOver ? "No payment seen" : "Still to come"}
+            hint="Paid one that isn't showing up? Select it to mark it as paid."
+            expenses={unpaid}
+            saving={saving}
+            onToggle={toggle}
+          />
+          <ExpenseGroup
+            title="Paid"
+            expenses={paid}
+            saving={saving}
+            onToggle={toggle}
+          />
+        </div>
+      )}
+    </div>
   );
 }
 
 /** The paid or the unpaid fixed expenses, with their total. */
 function ExpenseGroup({
   title,
+  hint,
   expenses,
+  saving,
+  onToggle,
 }: {
   title: string;
-  expenses: BudgetStatus["expenses"];
+  hint?: string;
+  expenses: Array<BudgetStatus["expenses"][number] & { index: number }>;
+  saving: boolean;
+  onToggle: (index: number) => void;
 }) {
   if (expenses.length === 0) return null;
   const cost = ({ paid, amount }: BudgetStatus["expenses"][number]) =>
@@ -1568,21 +1523,47 @@ function ExpenseGroup({
           {formatCurrency(expenses.reduce((sum, item) => sum + cost(item), 0))}
         </span>
       </h3>
+      {hint && <p className="muted expense-hint">{hint}</p>}
       <ul>
-        {expenses.map((expense, index) => (
-          <li key={index} className={expense.paid ? "is-paid" : undefined}>
-            <span className="expense-mark" aria-hidden="true">
-              {expense.paid && <Check size={14} strokeWidth={3} />}
-            </span>
-            <span className="expense-name">
-              <strong>{expense.name}</strong>
-              {expense.paid && (
-                <small>{`Paid ${shortDate(expense.paid.date)}`}</small>
+        {expenses.map((expense) => {
+          const { index, name, paid } = expense;
+          const content = (
+            <>
+              <span className="expense-mark" aria-hidden="true">
+                <Check size={14} strokeWidth={3} />
+              </span>
+              <span className="expense-name">
+                <strong>{name}</strong>
+                {paid && (
+                  <small>
+                    {paid.date ? `Paid ${shortDate(paid.date)}` : "Marked as paid"}
+                  </small>
+                )}
+              </span>
+            </>
+          );
+          return (
+            <li key={index} className={paid ? "is-paid" : undefined}>
+              {/* A payment that was found can't be unmarked. */}
+              {paid?.date ? (
+                <span className="expense-main">{content}</span>
+              ) : (
+                <button
+                  type="button"
+                  className="expense-main"
+                  aria-label={`${name} paid`}
+                  aria-pressed={Boolean(paid)}
+                  title={paid ? "Undo mark as paid" : "Mark as paid"}
+                  aria-disabled={saving}
+                  onClick={() => onToggle(index)}
+                >
+                  {content}
+                </button>
               )}
-            </span>
-            <span className="num">{formatCurrency(cost(expense))}</span>
-          </li>
-        ))}
+              <span className="num">{formatCurrency(cost(expense))}</span>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );
@@ -1710,7 +1691,6 @@ function Overview({
   accounts,
   transactions,
   selectedCategory,
-  onAsk,
   onConnect,
   onCategorySelect,
   onSelectTransaction,
@@ -1719,6 +1699,7 @@ function Overview({
   budget,
   foundExpenses,
   onEditBudget,
+  onTogglePaid,
   displayName,
 }: {
   month: string;
@@ -1728,7 +1709,6 @@ function Overview({
   accounts: Account[];
   transactions: Transaction[];
   selectedCategory: string | null;
-  onAsk: () => void;
   onConnect: () => void;
   onCategorySelect: (category: string) => void;
   onSelectTransaction: (transaction: Transaction) => void;
@@ -1737,19 +1717,12 @@ function Overview({
   budget: Budget | null;
   foundExpenses: FixedExpense[];
   onEditBudget: () => void;
+  onTogglePaid: (index: number) => Promise<void>;
   displayName: string;
 }) {
   const changeIsDown = summary.changePercent < 0;
-  const changeAmount = Math.abs(summary.spending - summary.previousSpending);
-  const pending = pendingSpending(transactions, month, startDay);
-  const insight = buildInsight(transactions, month, startDay, summary);
   const kept = summary.net;
-  const jarFill =
-    summary.income > 0 ? Math.min(Math.max(kept / summary.income, 0), 1) : 0;
   const monthTransactions = transactionsForMonth(transactions, month, startDay);
-  const recent = [...monthTransactions]
-    .sort((a, b) => b.date.localeCompare(a.date))
-    .slice(0, 5);
   const selectedCategoryTransactions = selectedCategory
     ? monthTransactions
         .filter(
@@ -1766,7 +1739,7 @@ function Overview({
   const end = monthRange(month, startDay).end;
   const overBudget =
     budget !== null &&
-    budgetStatus(budget, monthTransactions, end < today).left < 0;
+    budgetStatus(budget, monthTransactions, end < today, month).left < 0;
   const tone =
     monthTransactions.length === 0
       ? `Nothing ${inMonth(month, startDay)} yet.`
@@ -1789,6 +1762,19 @@ function Overview({
     );
   }
 
+  const totals = (
+    <dl className="month-totals">
+      <div>
+        <dt>Spent this month</dt>
+        <dd className="num">{formatCurrency(summary.spending)}</dd>
+      </div>
+      <div>
+        <dt>Came in</dt>
+        <dd className="num">{formatCurrency(summary.income)}</dd>
+      </div>
+    </dl>
+  );
+
   return (
     <div className="overview">
       <section className="page-heading overview-heading">
@@ -1799,129 +1785,39 @@ function Overview({
       </section>
 
       <section className="overview-grid" aria-label="Monthly summary">
-        {budget && (
-          <BudgetCard
-            budget={budget}
-            transactions={monthTransactions}
-            end={end}
-            today={today}
-            pending={pending}
-            onEdit={onEditBudget}
-          />
-        )}
-        <article className="card jar-card">
-          <svg
-            className="jar"
-            viewBox="0 0 150 190"
-            role="img"
-            aria-label={`${Math.round(jarFill * 100)}% of income kept`}
-          >
-            <rect x="45" y="4" width="60" height="18" rx="7" className="jar-lid" />
-            <defs>
-              <clipPath id="jar-shape">
-                <path d="M30 30h90c10 0 18 8 18 18v116c0 13-10 22-22 22H34c-12 0-22-9-22-22V48c0-10 8-18 18-18z" />
-              </clipPath>
-            </defs>
-            <path
-              className="jar-glass"
-              d="M30 30h90c10 0 18 8 18 18v116c0 13-10 22-22 22H34c-12 0-22-9-22-22V48c0-10 8-18 18-18z"
-            />
-            <g clipPath="url(#jar-shape)">
-              <path
-                className="jar-fill"
-                style={{ transform: `translateY(${(1 - jarFill) * 156}px)` }}
-                d="M0 30 q37 -10 75 0 t75 0 V190 H0z"
-              />
-            </g>
-            <text x="75" y="120" textAnchor="middle" className="jar-label">
-              {Math.round(jarFill * 100)}%
-            </text>
-          </svg>
-          <div className="jar-copy">
-            {kept >= 0 ? (
-              <>
-                <span className="card-label">You kept</span>
-                <Money amount={kept} className="hero-money" />
-                <p>
-                  of the {formatCurrency(summary.income)} that came in this
-                  month.
-                </p>
-              </>
-            ) : (
-              <>
-                <span className="card-label">Spent more than came in</span>
-                <Money amount={Math.abs(kept)} className="hero-money" />
-                <p>
-                  That happens. {formatCurrency(summary.spending)} went out
-                  against {formatCurrency(summary.income)} in.
-                </p>
-              </>
-            )}
-          </div>
-        </article>
-
-        <article className="card spent-card">
-          <span className="card-label">Spent this month</span>
-          <Money amount={summary.spending} className="big-money" />
-          {summary.previousSpending > 0 && (
-            <span className={`chip-stat ${changeIsDown ? "is-good" : "is-warn"}`}>
-              {changeIsDown ? "↓" : "↑"} {formatCurrency(changeAmount, { compact: true })}{" "}
-              {changeIsDown ? "less" : "more"} than last month
-              <span className="sr-only">
-                ({Math.abs(summary.changePercent).toFixed(1)}%)
-              </span>
-            </span>
+        <article className="card month-card">
+          {budget ? (
+            <BudgetSummary
+              budget={budget}
+              month={month}
+              transactions={monthTransactions}
+              end={end}
+              today={today}
+              onEdit={onEditBudget}
+              onTogglePaid={onTogglePaid}
+            >
+              {totals}
+            </BudgetSummary>
+          ) : (
+            totals
           )}
-          {pending > 0 && (
-            <p className="muted small">
-              {`${formatCurrency(pending)} still pending isn't counted yet.`}
-            </p>
-          )}
-          <div className="spent-balance">
-            <span className="card-label">Total balance</span>
-            <strong className="num">{formatCurrency(totalNetWorth(accounts))}</strong>
-            <small className="muted">
-              Across {accounts.length} connected{" "}
-              {accounts.length === 1 ? "account" : "accounts"}
-            </small>
-          </div>
-        </article>
-
-        <aside className="card lens-card" aria-label="SpendLens insight">
-          <span className="lens-kicker">
-            <span className="lens-icon" aria-hidden="true">
-              <Sparkles size={15} />
-            </span>
-            SpendLens insight
-          </span>
-          <strong className="lens-headline">{insight.headline}</strong>
-          <p>{insight.body}</p>
-          {ASK_ENABLED && (
-            <button type="button" className="btn btn-dark" onClick={onAsk}>
-              Ask SpendLens <ArrowUpRight size={16} />
-            </button>
-          )}
-        </aside>
-
-        {!budget && (
-          <article className="card budget-prompt">
-            <div>
-              <h2>Set a monthly budget</h2>
+          {!budget && (
+            <div className="budget-prompt">
               <p>
                 {foundExpenses.length > 0
-                  ? `SpendLens found ${foundExpenses.length} monthly ${foundExpenses.length === 1 ? "payment" : "payments"} that could be fixed expenses. Check the list, pick a budget, and see what's left to spend.`
-                  : "Add your fixed expenses, pick a budget, and see what's left to spend."}
+                  ? `Set a budget to see what's left to spend. SpendLens found ${foundExpenses.length} monthly ${foundExpenses.length === 1 ? "payment" : "payments"} to start from.`
+                  : "Set a budget to see what's left to spend."}
               </p>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={onEditBudget}
+              >
+                Set a budget
+              </button>
             </div>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={onEditBudget}
-            >
-              Set a budget
-            </button>
-          </article>
-        )}
+          )}
+        </article>
 
         <CardPayments
           accounts={accounts}
@@ -1987,7 +1883,7 @@ function Overview({
               <div className="card-head">
                 <div>
                   <h2>Where your money went</h2>
-                  <p>Every spending category from this month. Tap one to see its transactions.</p>
+                  <p>Every spending category from this month.</p>
                 </div>
               </div>
               {categories.length === 0 ? (
@@ -2010,48 +1906,22 @@ function Overview({
                       <span className="cat-blob" aria-hidden="true">
                         <CategoryIcon category={category.category} size={18} />
                       </span>
-                      <span className="tile-name">{category.category}</span>
-                      <span className="tile-foot">
+                      <span className="tile-main">
+                        <span className="tile-name">{category.category}</span>
                         <span className="tile-amount">
                           {formatCurrency(category.amount)}
                         </span>
-                        <span className="tile-share">
-                          {summary.spending > 0
-                            ? `${Math.round((category.amount / summary.spending) * 100)}%`
-                            : ""}
-                        </span>
+                      </span>
+                      <span className="tile-share">
+                        {summary.spending > 0
+                          ? `${Math.round((category.amount / summary.spending) * 100)}%`
+                          : ""}
                       </span>
                     </button>
                   ))}
                 </div>
               )}
             </div>
-          )}
-        </article>
-
-        <article className="card lately-card">
-          <div className="card-head">
-            <div>
-              <h2>Lately</h2>
-              <p>Your most recent activity.</p>
-            </div>
-          </div>
-          {recent.length === 0 ? (
-            <div className="empty-inline">No activity this month yet.</div>
-          ) : (
-            <TransactionList
-              transactions={recent}
-              accounts={accounts}
-              onSelect={onSelectTransaction}
-            />
-          )}
-          {ASK_ENABLED && (
-            <button type="button" className="ask-pill" onClick={onAsk}>
-              <span>Ask anything about your money…</span>
-              <span className="ask-pill-go" aria-hidden="true">
-                <ArrowUpRight size={18} />
-              </span>
-            </button>
           )}
         </article>
       </section>
@@ -3137,7 +3007,7 @@ function ConnectModal({
   );
 }
 
-type ExpenseRow = { key: number; name: string; amount: string; match?: string };
+type ExpenseRow = Omit<FixedExpense, "amount"> & { key: number; amount: string };
 
 /** Reads what someone typed, such as "$1,200.50". Null if it isn't an amount. */
 function readAmount(text: string) {
@@ -3179,10 +3049,11 @@ function BudgetDialog({
 
   // An empty row someone added by mistake shouldn't stop them saving.
   const filled = rows.filter((row) => row.name.trim() || row.amount.trim());
-  const expenses = filled.map(({ name, amount: text, match }) => ({
+  const expenses = filled.map(({ name, amount: text, match, paidMonths }) => ({
     name: name.trim(),
     amount: readAmount(text),
     match,
+    paidMonths,
   }));
   const total = readAmount(amount);
   const fixed = expenses.reduce((sum, item) => sum + (item.amount ?? 0), 0);
