@@ -93,6 +93,12 @@ import {
   ordinal,
 } from "@/lib/months";
 import {
+  coveredAmount,
+  ownAmount,
+  toSplit,
+  type SplitChoice,
+} from "@/lib/splits";
+import {
   latestStatement,
   suggestClosingDay,
   type CardDates,
@@ -321,6 +327,7 @@ function downloadCsv(
     "Account",
     "Amount",
     "Status",
+    "Your share",
   ];
   const rows = transactions.map((transaction) => {
     const account = accounts.find((item) => item.id === transaction.accountId);
@@ -332,6 +339,7 @@ function downloadCsv(
       escape(account ? `${account.name} ${account.mask}` : ""),
       transaction.amount.toFixed(2),
       transaction.status,
+      ownAmount(transaction).toFixed(2),
     ].join(",");
   });
   const blob = new Blob([[header.join(","), ...rows].join("\n")], {
@@ -408,6 +416,7 @@ function SpendLensShell({
   const [searchTerm, setSearchTerm] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("All categories");
   const [accountFilter, setAccountFilter] = useState("All accounts");
+  const [splitOnly, setSplitOnly] = useState(false);
   const [selectedOverviewCategory, setSelectedOverviewCategory] = useState<
     string | null
   >(null);
@@ -713,7 +722,8 @@ function SpendLensShell({
       const matchesAccount =
         accountFilter === "All accounts" ||
         transaction.accountId === accountFilter;
-      return matchesSearch && matchesCategory && matchesAccount;
+      const matchesSplit = !splitOnly || coveredAmount(transaction) > 0;
+      return matchesSearch && matchesCategory && matchesAccount && matchesSplit;
     },
   );
 
@@ -773,6 +783,40 @@ function SpendLensShell({
     }
     if (changed?.transfer || category === "Transfer") {
       // The same transfer in other months may count, or stop counting, too.
+      await refreshFinancialData().catch(() => {});
+    }
+  }
+
+  async function saveSplit(transaction: Transaction, choice: SplitChoice) {
+    const change = (item: Transaction): Transaction =>
+      item.id === transaction.id
+        ? { ...item, split: toSplit(item.amount, choice) }
+        : item;
+    const undo = (item: Transaction) =>
+      item.id === transaction.id ? transaction : item;
+    setTransactions((current) => current.map(change));
+    setSelectedTransaction((current) => current && change(current));
+    try {
+      const response = await fetch("/api/transactions/split", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ transactionId: transaction.id, ...choice }),
+      });
+      if (!response.ok) throw new Error();
+    } catch {
+      setTransactions((current) => current.map(undo));
+      setSelectedTransaction((current) => current && undo(current));
+      showToast("Couldn't save that split. Try again.");
+      return;
+    }
+    const changed = change(transaction);
+    showToast(
+      coveredAmount(changed) > 0
+        ? `Your share is ${formatCurrency(-ownAmount(changed))}`
+        : "Counted as all yours",
+    );
+    if (transaction.split?.always || changed.split?.always) {
+      // The merchant's other payments may be split, or stop being split, too.
       await refreshFinancialData().catch(() => {});
     }
   }
@@ -919,6 +963,12 @@ function SpendLensShell({
               accountFilter={accountFilter}
               onCategoryFilter={setCategoryFilter}
               onAccountFilter={setAccountFilter}
+              hasSplits={
+                splitOnly ||
+                monthTransactions.some((item) => coveredAmount(item) > 0)
+              }
+              splitOnly={splitOnly}
+              onSplitOnly={setSplitOnly}
               onSelectTransaction={setSelectedTransaction}
               onExport={() => {
                 downloadCsv(visibleTransactions, accounts, month, startDay);
@@ -1016,6 +1066,7 @@ function SpendLensShell({
           onClose={() => setSelectedTransaction(null)}
           transactions={transactions}
           onUpdateCategory={(id, category) => void updateCategory(id, category)}
+          onSplit={(choice) => saveSplit(selectedTransaction, choice)}
         />
       )}
       {toastMessage}
@@ -1772,6 +1823,15 @@ function Overview({
         <dt>Came in</dt>
         <dd className="num">{formatCurrency(summary.income)}</dd>
       </div>
+      {summary.covered > 0 && (
+        <div className="covered-total">
+          <dt>
+            Covered for others
+            <small>Not part of what you spent</small>
+          </dt>
+          <dd className="num">{formatCurrency(summary.covered)}</dd>
+        </div>
+      )}
     </dl>
   );
 
@@ -1944,6 +2004,9 @@ function TransactionsView({
   accountFilter,
   onCategoryFilter,
   onAccountFilter,
+  hasSplits,
+  splitOnly,
+  onSplitOnly,
   onSelectTransaction,
   onExport,
   onConnect,
@@ -1961,6 +2024,10 @@ function TransactionsView({
   accountFilter: string;
   onCategoryFilter: (value: string) => void;
   onAccountFilter: (value: string) => void;
+  /** Whether the month has expenses shared with others. */
+  hasSplits: boolean;
+  splitOnly: boolean;
+  onSplitOnly: (value: boolean) => void;
   onSelectTransaction: (transaction: Transaction) => void;
   onExport: () => void;
   onConnect: () => void;
@@ -1980,19 +2047,23 @@ function TransactionsView({
     if (last?.date === transaction.date) last.items.push(transaction);
     else groups.push({ date: transaction.date, items: [transaction] });
   }
+  const spending = transactions.filter(
+    (transaction) =>
+      transaction.amount < 0 &&
+      transaction.status === "posted" &&
+      !transaction.excluded,
+  );
   const spendingInView = Math.abs(
-    transactions
-      .filter(
-        (transaction) =>
-          transaction.amount < 0 &&
-          transaction.status === "posted" &&
-          !transaction.excluded,
-      )
-      .reduce((total, transaction) => total + transaction.amount, 0),
+    spending.reduce((total, transaction) => total + ownAmount(transaction), 0),
+  );
+  const coveredInView = spending.reduce(
+    (total, transaction) => total + coveredAmount(transaction),
+    0,
   );
   const filtersActive =
     categoryFilter !== "All categories" ||
     accountFilter !== "All accounts" ||
+    splitOnly ||
     searchTerm !== "";
 
   return (
@@ -2013,6 +2084,9 @@ function TransactionsView({
           <p className="view-total" aria-live="polite">
             <span>Spending in view</span>
             <strong className="num">{formatCurrency(spendingInView)}</strong>
+            {coveredInView > 0 && (
+              <span>{formatCurrency(coveredInView)} covered for others</span>
+            )}
           </p>
           <button
             type="button"
@@ -2070,6 +2144,7 @@ function TransactionsView({
                 onClick={() => {
                   onCategoryFilter("All categories");
                   onAccountFilter("All accounts");
+                  onSplitOnly(false);
                   onSearchChange("");
                 }}
               >
@@ -2087,6 +2162,16 @@ function TransactionsView({
             >
               All
             </button>
+            {hasSplits && (
+              <button
+                type="button"
+                className={`chip ${splitOnly ? "is-on" : ""}`}
+                aria-pressed={splitOnly}
+                onClick={() => onSplitOnly(!splitOnly)}
+              >
+                Split with others
+              </button>
+            )}
             {categories.map((category) => (
               <button
                 type="button"
@@ -2161,6 +2246,7 @@ function TransactionList({
         const account = accounts.find(
           (item) => item.id === transaction.accountId,
         );
+        const shared = coveredAmount(transaction) > 0;
         const categoryLabel =
           normalizeSpendingCategory(transaction.category) ??
           transaction.category;
@@ -2185,6 +2271,13 @@ function TransactionList({
                 {transaction.excluded && (
                   <span className="muted small">Not counted</span>
                 )}
+                {shared && (
+                  <span className="muted small">
+                    {transaction.split?.people
+                      ? `Split ${transaction.split.people} ways`
+                      : "Split"}
+                  </span>
+                )}
                 {!detailed && (
                   <span className="muted small">{shortDate(transaction.date)}</span>
                 )}
@@ -2199,7 +2292,10 @@ function TransactionList({
             <span
               className={`transaction-amount num ${transaction.amount > 0 ? "amount-positive" : ""}`}
             >
-              {formatCurrency(transaction.amount, { showSign: true })}
+              {formatCurrency(ownAmount(transaction), { showSign: true })}
+              {shared && (
+                <small>of {formatCurrency(Math.abs(transaction.amount))}</small>
+              )}
             </span>
             <ChevronRight className="transaction-chevron" size={16} aria-hidden="true" />
           </button>
@@ -3492,7 +3588,9 @@ function CountTransfer({
         </strong>
         <p id="count-transfer-hint">
           {!counted
-            ? "Transfers are left out of your totals, in case the money only moved between your own accounts."
+            ? received
+              ? "Transfers are left out of your totals. Leave this off if someone is paying you back for their share of something."
+              : "Transfers are left out of your totals, in case the money only moved between your own accounts."
             : source
               ? `Counted automatically, like the one on ${dayLabel(source.date)}. Turning this off only changes this one.`
               : repeats > 0
@@ -3521,6 +3619,153 @@ function CountTransfer({
   );
 }
 
+/** The number of people offered for an equal split, the user included. */
+const SPLIT_SIZES = [1, 2, 3, 4, 5, 6];
+
+/** Shares an expense with others, so only the user's part counts. */
+function SplitExpense({
+  transaction,
+  transactions,
+  onSplit,
+}: {
+  transaction: Transaction;
+  transactions: Transaction[];
+  onSplit: (choice: SplitChoice) => Promise<void>;
+}) {
+  const { split, merchant, transfer } = transaction;
+  const [custom, setCustom] = useState(split ? !split.people : false);
+  const [text, setText] = useState(
+    split && !split.people ? split.share.toFixed(2) : "",
+  );
+  const [saving, setSaving] = useState(false);
+  const people = split ? split.people : 1;
+  const total = Math.abs(transaction.amount);
+  const covered = coveredAmount(transaction);
+  const source = transactions.find(({ id }) => id === split?.from);
+  const share = readAmount(text) ?? (/^\s*\$?0+(\.0*)?\s*$/.test(text) ? 0 : null);
+  const valid = share !== null && share <= total;
+
+  async function save(choice: SplitChoice) {
+    if (saving) return;
+    setSaving(true);
+    await onSplit(choice);
+    setSaving(false);
+  }
+
+  return (
+    <section className="split-expense" aria-labelledby="split-label">
+      <span className="card-label" id="split-label">
+        Who shares this?
+      </span>
+      <div className="chip-wrap" role="radiogroup" aria-labelledby="split-label">
+        {SPLIT_SIZES.map((size) => {
+          const on = !custom && people === size;
+          return (
+            <button
+              type="button"
+              role="radio"
+              key={size}
+              aria-checked={on}
+              aria-disabled={saving}
+              className={`chip ${on ? "is-on" : ""}`}
+              onClick={() => {
+                if (saving) return;
+                setCustom(false);
+                if (people !== size) {
+                  void save({ people: size, always: split?.always ?? false });
+                }
+              }}
+            >
+              {size === 1 ? "Just me" : `${size} people`}
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          role="radio"
+          aria-checked={custom}
+          className={`chip ${custom ? "is-on" : ""}`}
+          onClick={() => setCustom(true)}
+        >
+          Not equally
+        </button>
+      </div>
+      {custom && (
+        <form
+          className="split-custom"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (valid) void save({ share });
+          }}
+        >
+          <label htmlFor="split-share">Your share</label>
+          <input
+            id="split-share"
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder="0.00"
+            value={text}
+            aria-describedby="split-share-hint"
+            onChange={(event) => setText(event.target.value)}
+          />
+          <button
+            type="submit"
+            className="btn btn-primary"
+            disabled={saving || !valid}
+          >
+            Save
+          </button>
+          <p id="split-share-hint" className="muted small">
+            {`Anything from $0 to ${formatCurrency(total)}.`}
+          </p>
+        </form>
+      )}
+      {covered > 0 && (
+        <dl className="split-result" aria-live="polite">
+          <div>
+            <dt>Your share</dt>
+            <dd className="num">{formatCurrency(-ownAmount(transaction))}</dd>
+          </div>
+          <div>
+            <dt>Covered for others</dt>
+            <dd className="num">{formatCurrency(covered)}</dd>
+          </div>
+        </dl>
+      )}
+      {!custom && split?.people && (
+        <div className="split-always">
+          <div>
+            <strong id="split-always-label">
+              {transfer
+                ? "Same for this transfer every month"
+                : `Same for every ${merchant} payment`}
+            </strong>
+            <p id="split-always-hint">
+              {source
+                ? `Split automatically, like the one on ${dayLabel(source.date)}. Changes here only affect this one, unless you turn this on.`
+                : "Covers later payments, and earlier ones you haven't split. You can still change any of them."}
+            </p>
+          </div>
+          <label className="toggle">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={split.always}
+              aria-labelledby="split-always-label"
+              aria-describedby="split-always-hint"
+              onChange={() =>
+                void save({ people: split.people!, always: !split.always })
+              }
+            />
+            <span aria-hidden="true" />
+          </label>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function dayLabel(date: string) {
   return new Intl.DateTimeFormat("en-CA", {
     month: "long",
@@ -3536,12 +3781,14 @@ function TransactionDrawer({
   account,
   onClose,
   onUpdateCategory,
+  onSplit,
 }: {
   transaction: Transaction;
   transactions: Transaction[];
   account?: Account;
   onClose: () => void;
   onUpdateCategory: (transactionId: string, category: string) => void;
+  onSplit: (choice: SplitChoice) => Promise<void>;
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
   useEscape(onClose);
@@ -3616,6 +3863,13 @@ function TransactionDrawer({
             transaction={transaction}
             transactions={transactions}
             onUpdateCategory={onUpdateCategory}
+          />
+        )}
+        {transaction.amount < 0 && !transaction.excluded && (
+          <SplitExpense
+            transaction={transaction}
+            transactions={transactions}
+            onSplit={onSplit}
           />
         )}
         <div className="sheet-category">

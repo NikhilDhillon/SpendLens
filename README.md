@@ -19,6 +19,8 @@ AI financial assistant.
 - A Vercel AI SDK `ToolLoopAgent` restricted to read-only financial tools
 - An offline deterministic assistant fallback when no AI key is configured
 - Category override persistence, manual synchronization, and disconnection
+- Shared expenses: totals and budgets count only your share, and what you covered
+  for others is shown separately
 
 ## Local setup
 
