@@ -34,6 +34,7 @@ import {
   Sparkles,
   Sun,
   Unlink,
+  Users,
   UtensilsCrossed,
   Wallet,
   X,
@@ -2272,7 +2273,8 @@ function TransactionList({
                   <span className="muted small">Not counted</span>
                 )}
                 {shared && (
-                  <span className="muted small">
+                  <span className="split-pill">
+                    <Users size={13} strokeWidth={2.5} aria-hidden="true" />
                     {transaction.split?.people
                       ? `Split ${transaction.split.people} ways`
                       : "Split"}

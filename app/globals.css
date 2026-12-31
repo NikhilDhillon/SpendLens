@@ -269,6 +269,11 @@ h1, h2, h3, p { margin: 0; }
   border-radius: var(--r-pill); font-size: 12px; font-weight: 700; white-space: nowrap;
   background: var(--cat-bg); color: var(--cat-fg);
 }
+.split-pill {
+  display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px;
+  border-radius: var(--r-pill); font-size: 12px; font-weight: 700; white-space: nowrap;
+  background: var(--plum); color: var(--plum-ink);
+}
 .cat-pill.is-pending { background: var(--warn-soft); color: var(--warn); }
 
 .chip {
