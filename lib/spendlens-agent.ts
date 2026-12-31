@@ -95,7 +95,7 @@ export function createSpendLensAgent(input: {
       }),
       findTransactions: tool({
         description:
-          "Search the user's transactions by merchant or statement description. For an expense shared with others, ownAmount is the user's part.",
+          "Search the user's transactions by merchant or statement description. For an expense shared with others, ownAmount is the user's part. paidBy is who paid, when it wasn't the user.",
         inputSchema: z.object({
           query: z.string().min(1).max(80),
           month: z.string().regex(/^\d{4}-\d{2}$/).optional(),
@@ -117,6 +117,7 @@ export function createSpendLensAgent(input: {
               category: transaction.category,
               amount: transaction.amount,
               ownAmount: ownAmount(transaction),
+              paidBy: transaction.paidBy,
               status: transaction.status,
             })),
       }),

@@ -118,6 +118,18 @@ export type Database = {
         } & Timestamps,
         "people" | "my_share" | "always" | "created_at" | "updated_at"
       >;
+      paid_for_me: Table<
+        {
+          id: string;
+          user_id: string;
+          date: string;
+          merchant: string;
+          category: string;
+          amount: number;
+          paid_by: string;
+        } & Timestamps,
+        "id" | "created_at" | "updated_at"
+      >;
       budgets: Table<
         {
           user_id: string;

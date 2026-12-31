@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "./types";
+import { toTransaction } from "@/lib/paid-for-me";
 import { applySplits } from "@/lib/splits";
 import { applyTransferChoices } from "@/lib/transfers";
 
@@ -92,4 +93,25 @@ export async function listTransactions(userId: string) {
     }),
   ]);
   return applySplits(applyTransferChoices(transactions, choices), splits);
+}
+
+/** Expenses other people paid for the user, ready to sit beside their own. */
+export async function listPaidForMe(userId: string) {
+  const db = getDb();
+  const rows = await runAll(async (from, to) => {
+    const result = await db
+      .from("paid_for_me")
+      .select("id, date, merchant, category, amount, paid_by")
+      .eq("user_id", userId)
+      .order("date", { ascending: false })
+      .order("id")
+      .range(from, to);
+    // Everything else should still load before this table's migration is run.
+    return result.error?.code === MISSING_TABLE
+      ? { data: [], error: null }
+      : result;
+  });
+  return rows.map(({ paid_by, ...row }) =>
+    toTransaction({ ...row, paidBy: paid_by }),
+  );
 }

@@ -24,7 +24,8 @@ export type TransactionStatus = "posted" | "pending";
 
 export type Transaction = {
   id: string;
-  accountId: string;
+  /** Missing when someone else paid. */
+  accountId?: string;
   date: string;
   merchant: string;
   description: string;
@@ -38,6 +39,8 @@ export type Transaction = {
   countedFrom?: string;
   /** For an expense shared with others. */
   split?: TransactionSplit;
+  /** Who paid, when it wasn't the user. The amount is only the user's part. */
+  paidBy?: string;
   logoText: string;
   logoColor: string;
 };

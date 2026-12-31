@@ -21,6 +21,8 @@ AI financial assistant.
 - Category override persistence, manual synchronization, and disconnection
 - Shared expenses: totals and budgets count only your share, and what you covered
   for others is shown separately
+- Expenses someone else paid for you: your share counts in totals and budgets, with
+  who paid noted. Bank balances are left alone
 
 ## Local setup
 

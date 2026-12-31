@@ -1,4 +1,4 @@
-import { getDb, listTransactions, run } from "@/db";
+import { getDb, listPaidForMe, listTransactions, run } from "@/db";
 import { ensureProfile } from "@/db/seed";
 import { requireApiUser } from "@/lib/auth";
 
@@ -8,10 +8,11 @@ export async function GET() {
     await ensureProfile(user);
     const db = getDb();
 
-    const [accountRows, transactionRows, itemRows, profile, budgetRows] =
+    const [accountRows, transactionRows, paidForMe, itemRows, profile, budgetRows] =
       await Promise.all([
         run(db.from("accounts").select().eq("user_id", user.id).order("id")),
         listTransactions(user.id),
+        listPaidForMe(user.id),
         run(db.from("plaid_items").select().eq("user_id", user.id).order("id")),
         run(db.from("profiles").select().eq("id", user.id).single()),
         run(db.from("budgets").select().eq("user_id", user.id)),
@@ -45,22 +46,25 @@ export async function GET() {
         needsReconnect: reconnectItems.has(account.plaid_item_id),
         cardDates: user.cardDates[account.id],
       })),
-      transactions: transactionRows.map((transaction) => ({
-        id: transaction.id,
-        accountId: transaction.account_id,
-        date: transaction.date,
-        merchant: transaction.merchant,
-        description: transaction.description,
-        category: transaction.category,
-        amount: transaction.amount,
-        status: transaction.status,
-        excluded: transaction.excluded,
-        transfer: transaction.transfer,
-        countedFrom: transaction.counted_from ?? undefined,
-        split: transaction.split ?? undefined,
-        logoText: transaction.logo_text,
-        logoColor: transaction.logo_color,
-      })),
+      transactions: [
+        ...transactionRows.map((transaction) => ({
+          id: transaction.id,
+          accountId: transaction.account_id,
+          date: transaction.date,
+          merchant: transaction.merchant,
+          description: transaction.description,
+          category: transaction.category,
+          amount: transaction.amount,
+          status: transaction.status,
+          excluded: transaction.excluded,
+          transfer: transaction.transfer,
+          countedFrom: transaction.counted_from ?? undefined,
+          split: transaction.split ?? undefined,
+          logoText: transaction.logo_text,
+          logoColor: transaction.logo_color,
+        })),
+        ...paidForMe,
+      ],
       budget: budget
         ? { amount: budget.amount, fixedExpenses: budget.fixed_expenses }
         : null,

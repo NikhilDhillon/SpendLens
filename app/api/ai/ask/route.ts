@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { getDb, listTransactions, run } from "@/db";
+import { getDb, listPaidForMe, listTransactions, run } from "@/db";
 import { ensureProfile } from "@/db/seed";
 import type { Row } from "@/db/types";
 import { requireApiUser } from "@/lib/auth";
@@ -25,16 +25,17 @@ export async function POST(request: Request) {
     const body = bodySchema.parse(await request.json());
     await ensureProfile(user);
     const db = getDb();
-    const [accountRows, transactionRows, profile] = await Promise.all([
+    const [accountRows, transactionRows, paidForMe, profile] = await Promise.all([
       run(db.from("accounts").select().eq("user_id", user.id).order("id")),
       listTransactions(user.id),
+      listPaidForMe(user.id),
       run(
         db.from("profiles").select("ai_enabled").eq("id", user.id).single(),
       ),
     ]);
     const financialData = {
       accounts: accountRows.map(toAccount),
-      transactions: transactionRows.map(toTransaction),
+      transactions: [...transactionRows.map(toTransaction), ...paidForMe],
     };
 
     // The user's AI switch: unless it is on, nothing may reach the model.

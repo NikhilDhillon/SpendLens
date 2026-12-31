@@ -83,6 +83,11 @@ import {
 } from "@/lib/budget";
 import { ASK_ENABLED } from "@/lib/features";
 import {
+  pastPayers,
+  toTransaction,
+  type PaidForMe,
+} from "@/lib/paid-for-me";
+import {
   inMonth,
   inMonthOfYear,
   LAST_START_DAY,
@@ -337,7 +342,13 @@ function downloadCsv(
       escape(transaction.merchant),
       escape(transaction.description),
       escape(transaction.category),
-      escape(account ? `${account.name} ${account.mask}` : ""),
+      escape(
+        transaction.paidBy
+          ? `Paid by ${transaction.paidBy}`
+          : account
+            ? `${account.name} ${account.mask}`
+            : "",
+      ),
       transaction.amount.toFixed(2),
       transaction.status,
       ownAmount(transaction).toFixed(2),
@@ -430,6 +441,10 @@ function SpendLensShell({
   const [budget, setBudget] = useState<Budget | null>(null);
   const [editingBudget, setEditingBudget] = useState(false);
   const [editingCard, setEditingCard] = useState<Account | null>(null);
+  /** An expense someone else paid that is being changed, or a new one. */
+  const [editingPaidForMe, setEditingPaidForMe] = useState<
+    Transaction | "new" | null
+  >(null);
   const [syncing, setSyncing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [theme, setTheme] = useState<Theme>(readStoredTheme);
@@ -716,7 +731,8 @@ function SpendLensShell({
         transaction.merchant.toLowerCase().includes(searchTerm.toLowerCase()) ||
         transaction.description
           .toLowerCase()
-          .includes(searchTerm.toLowerCase());
+          .includes(searchTerm.toLowerCase()) ||
+        transaction.paidBy?.toLowerCase().includes(searchTerm.toLowerCase());
       const matchesCategory =
         categoryFilter === "All categories" ||
         filterCategory(transaction) === categoryFilter;
@@ -727,6 +743,11 @@ function SpendLensShell({
       return matchesSearch && matchesCategory && matchesAccount && matchesSplit;
     },
   );
+
+  function openTransaction(transaction: Transaction) {
+    if (transaction.paidBy) setEditingPaidForMe(transaction);
+    else setSelectedTransaction(transaction);
+  }
 
   function navigate(nextView: View) {
     setView(nextView);
@@ -820,6 +841,55 @@ function SpendLensShell({
       // The merchant's other payments may be split, or stop being split, too.
       await refreshFinancialData().catch(() => {});
     }
+  }
+
+  async function savePaidForMe(
+    expense: Omit<PaidForMe, "id">,
+    id: string | undefined,
+  ) {
+    try {
+      const response = await fetch("/api/transactions/paid-for-me", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id, ...expense }),
+      });
+      if (!response.ok) throw new Error();
+      const saved = (await response.json()) as { id: string };
+      setTransactions((current) => [
+        ...current.filter((item) => item.id !== saved.id),
+        toTransaction({ ...expense, id: saved.id }),
+      ]);
+    } catch {
+      showToast("Couldn't save that expense. Try again.");
+      return;
+    }
+    setEditingPaidForMe(null);
+    // It won't be on screen when it belongs to another month.
+    const savedMonth = monthOf(expense.date, startDay);
+    showToast(
+      savedMonth === month
+        ? id
+          ? "Expense updated"
+          : "Expense added"
+        : `Saved ${inMonth(savedMonth, startDay)}`,
+    );
+  }
+
+  async function deletePaidForMe(id: string) {
+    try {
+      const response = await fetch("/api/transactions/paid-for-me", {
+        method: "DELETE",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id }),
+      });
+      if (!response.ok) throw new Error();
+    } catch {
+      showToast("Couldn't delete that expense. Try again.");
+      return;
+    }
+    setTransactions((current) => current.filter((item) => item.id !== id));
+    setEditingPaidForMe(null);
+    showToast("Expense deleted");
   }
 
   async function connectDemoInstitution(institution: DemoInstitution) {
@@ -939,7 +1009,7 @@ function SpendLensShell({
               selectedCategory={selectedOverviewCategory}
               onConnect={() => setShowConnect(true)}
               onCategorySelect={showCategoryTransactions}
-              onSelectTransaction={setSelectedTransaction}
+              onSelectTransaction={openTransaction}
               today={today}
               onEditCard={setEditingCard}
               budget={budget}
@@ -970,7 +1040,8 @@ function SpendLensShell({
               }
               splitOnly={splitOnly}
               onSplitOnly={setSplitOnly}
-              onSelectTransaction={setSelectedTransaction}
+              onSelectTransaction={openTransaction}
+              onAddExpense={() => setEditingPaidForMe("new")}
               onExport={() => {
                 downloadCsv(visibleTransactions, accounts, month, startDay);
                 showToast(
@@ -1049,6 +1120,16 @@ function SpendLensShell({
           suggestedClose={suggestClosingDay(editingCard, transactions, today)}
           onClose={() => setEditingCard(null)}
           onSave={(dates) => saveCardDates(editingCard, dates)}
+        />
+      )}
+      {editingPaidForMe && (
+        <PaidForMeDialog
+          expense={editingPaidForMe === "new" ? undefined : editingPaidForMe}
+          today={today}
+          people={pastPayers(transactions)}
+          onClose={() => setEditingPaidForMe(null)}
+          onSave={savePaidForMe}
+          onDelete={deletePaidForMe}
         />
       )}
       {pendingDisconnect && (
@@ -2009,6 +2090,7 @@ function TransactionsView({
   splitOnly,
   onSplitOnly,
   onSelectTransaction,
+  onAddExpense,
   onExport,
   onConnect,
 }: {
@@ -2030,10 +2112,11 @@ function TransactionsView({
   splitOnly: boolean;
   onSplitOnly: (value: boolean) => void;
   onSelectTransaction: (transaction: Transaction) => void;
+  onAddExpense: () => void;
   onExport: () => void;
   onConnect: () => void;
 }) {
-  if (accounts.length === 0) {
+  if (accounts.length === 0 && monthIsEmpty) {
     return (
       <ConnectFirst title="No transactions yet" onConnect={onConnect}>
         Connect a bank or card and your transactions will appear here.
@@ -2075,9 +2158,9 @@ function TransactionsView({
           <h1>Transactions</h1>
           <p>
             {transactions.length}{" "}
-            {transactions.length === 1 ? "transaction" : "transactions"} across{" "}
-            {accounts.length}{" "}
-            {accounts.length === 1 ? "account" : "accounts"}{" "}
+            {transactions.length === 1 ? "transaction" : "transactions"}{" "}
+            {accounts.length > 0 &&
+              `across ${accounts.length} ${accounts.length === 1 ? "account" : "accounts"} `}
             {inMonthOfYear(month, startDay)}.
           </p>
         </div>
@@ -2089,14 +2172,23 @@ function TransactionsView({
               <span>{formatCurrency(coveredInView)} covered for others</span>
             )}
           </p>
-          <button
-            type="button"
-            className="btn btn-soft"
-            onClick={onExport}
-            disabled={transactions.length === 0}
-          >
-            <Download size={17} /> Export CSV
-          </button>
+          <div className="heading-actions">
+            <button
+              type="button"
+              className="btn btn-soft"
+              onClick={onExport}
+              disabled={transactions.length === 0}
+            >
+              <Download size={17} /> Export CSV
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={onAddExpense}
+            >
+              <Plus size={17} /> Add expense
+            </button>
+          </div>
         </div>
       </section>
 
@@ -2280,6 +2372,11 @@ function TransactionList({
                       : "Split"}
                   </span>
                 )}
+                {transaction.paidBy && (
+                  <span className="paid-by-pill">
+                    <span>Paid by {transaction.paidBy}</span>
+                  </span>
+                )}
                 {!detailed && (
                   <span className="muted small">{shortDate(transaction.date)}</span>
                 )}
@@ -2287,8 +2384,12 @@ function TransactionList({
             </span>
             {detailed && (
               <span className="transaction-account">
-                {account?.name}
-                <small>••{account?.mask}</small>
+                {account && (
+                  <>
+                    {account.name}
+                    <small>••{account.mask}</small>
+                  </>
+                )}
               </span>
             )}
             <span
@@ -3345,6 +3446,208 @@ function BudgetDialog({
             disabled={busy || !total || !complete}
           >
             {busy ? "Saving…" : budget ? "Save budget" : "Confirm and save"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+/** Adds or changes an expense that someone else paid for the user. */
+function PaidForMeDialog({
+  expense,
+  today,
+  people,
+  onClose,
+  onSave,
+  onDelete,
+}: {
+  /** The one being changed, or undefined for a new one. */
+  expense: Transaction | undefined;
+  today: string;
+  /** Who has paid before, to pick from. */
+  people: string[];
+  onClose: () => void;
+  onSave: (
+    expense: Omit<PaidForMe, "id">,
+    id: string | undefined,
+  ) => Promise<void>;
+  onDelete: (id: string) => Promise<void>;
+}) {
+  const [merchant, setMerchant] = useState(expense?.merchant ?? "");
+  const [amount, setAmount] = useState(
+    expense ? Math.abs(expense.amount).toFixed(2) : "",
+  );
+  const [paidBy, setPaidBy] = useState(expense?.paidBy ?? "");
+  const [date, setDate] = useState(expense?.date ?? today);
+  const [category, setCategory] = useState(expense?.category ?? "");
+  const [busy, setBusy] = useState(false);
+  const firstRef = useRef<HTMLInputElement>(null);
+  const close = useCallback(() => {
+    if (!busy) onClose();
+  }, [busy, onClose]);
+  useEscape(close);
+  useEffect(() => firstRef.current?.focus(), []);
+
+  const share = readAmount(amount);
+  const inFuture = date > today;
+  const complete =
+    merchant.trim() && share && paidBy.trim() && category && date && !inFuture;
+
+  async function submit(action: Promise<void>) {
+    setBusy(true);
+    await action;
+    setBusy(false);
+  }
+
+  return (
+    <div className="modal-layer" role="presentation">
+      <button
+        type="button"
+        className="scrim"
+        onClick={close}
+        aria-label="Close"
+        tabIndex={-1}
+      />
+      <form
+        className="modal paid-for-me-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="paid-for-me-title"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!complete || busy) return;
+          void submit(
+            onSave(
+              {
+                merchant: merchant.trim(),
+                amount: share,
+                paidBy: paidBy.trim(),
+                date,
+                category,
+              },
+              expense?.id,
+            ),
+          );
+        }}
+      >
+        <div className="modal-header">
+          <div>
+            <h2 id="paid-for-me-title">
+              {expense ? "Edit expense" : "Add an expense"}
+            </h2>
+            <p>For something another person paid for you.</p>
+          </div>
+          <button
+            type="button"
+            className="icon-button"
+            onClick={close}
+            aria-label="Close"
+          >
+            <X size={19} />
+          </button>
+        </div>
+        <div className="form-grid">
+          <label className="is-wide">
+            What was it for?
+            <input
+              ref={firstRef}
+              maxLength={80}
+              autoComplete="off"
+              placeholder="Dinner, Costco, movie tickets"
+              value={merchant}
+              onChange={(event) => setMerchant(event.target.value)}
+            />
+          </label>
+          <label>
+            Your share
+            <input
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="0.00"
+              value={amount}
+              onChange={(event) => setAmount(event.target.value)}
+            />
+          </label>
+          <label>
+            Paid by
+            <input
+              maxLength={60}
+              autoComplete="off"
+              placeholder="Name"
+              value={paidBy}
+              onChange={(event) => setPaidBy(event.target.value)}
+            />
+          </label>
+          {people.length > 0 && (
+            <div
+              className="chip-wrap is-wide"
+              role="group"
+              aria-label="People who paid before"
+            >
+              {people.slice(0, 6).map((person) => (
+                <button
+                  type="button"
+                  key={person}
+                  className={`chip ${paidBy.trim() === person ? "is-on" : ""}`}
+                  aria-pressed={paidBy.trim() === person}
+                  onClick={() => setPaidBy(person)}
+                >
+                  {person}
+                </button>
+              ))}
+            </div>
+          )}
+          <label>
+            Date
+            <input
+              type="date"
+              max={today}
+              value={date}
+              onChange={(event) => setDate(event.target.value)}
+            />
+          </label>
+          <label>
+            Category
+            <span className="select-pill">
+              <select
+                value={category}
+                onChange={(event) => setCategory(event.target.value)}
+              >
+                <option value="" disabled>
+                  Choose one
+                </option>
+                {categoryOptions.map((option) => (
+                  <option key={option}>{option}</option>
+                ))}
+              </select>
+              <ChevronDown size={15} aria-hidden="true" />
+            </span>
+          </label>
+        </div>
+        <p className="muted small" aria-live="polite">
+          {inFuture
+            ? "Pick today or an earlier date."
+            : "Your share counts towards your spending and budget. If you pay them back by e-transfer, leave that as a transfer so it isn't counted twice."}
+        </p>
+        <div className="confirm-actions">
+          {expense && (
+            <button
+              type="button"
+              className="btn btn-soft"
+              disabled={busy}
+              onClick={() => void submit(onDelete(expense.id))}
+            >
+              Delete
+            </button>
+          )}
+          <button
+            type="submit"
+            className="btn btn-primary"
+            disabled={busy || !complete}
+          >
+            {busy ? "Saving…" : expense ? "Save changes" : "Add expense"}
           </button>
         </div>
       </form>
