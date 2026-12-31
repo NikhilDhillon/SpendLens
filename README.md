@@ -109,10 +109,10 @@ Good to know:
   with **Sync all**. There is no webhook, so nothing updates while it is closed.
 - Older history can take a few minutes to arrive after connecting.
 - Totals add balances together as they are, so USD accounts are not converted.
-- Ask SpendLens is only available in local development. Production builds hide it
-  and its AI switch, and `/api/ai/ask` returns 404 (see `lib/features.ts`).
-- In development with `AI_GATEWAY_API_KEY` set, Ask SpendLens can send balances
-  and transactions to the model unless the AI switch in Settings is off.
+- Ask SpendLens is turned off everywhere, including local development. It and its
+  AI switch are hidden, and `/api/ai/ask` returns 404 (see `lib/features.ts`).
+- If you turn it on with `AI_GATEWAY_API_KEY` set, it can send balances and
+  transactions to the model unless the AI switch in Settings is off.
 
 ## Quality checks
 
