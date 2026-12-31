@@ -108,6 +108,16 @@ export type Database = {
         } & Timestamps,
         "created_at" | "updated_at"
       >;
+      transaction_splits: Table<
+        {
+          user_id: string;
+          transaction_id: string;
+          people: number | null;
+          my_share: number | null;
+          always: boolean;
+        } & Timestamps,
+        "people" | "my_share" | "always" | "created_at" | "updated_at"
+      >;
       budgets: Table<
         {
           user_id: string;

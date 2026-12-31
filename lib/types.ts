@@ -36,8 +36,21 @@ export type Transaction = {
   transfer?: boolean;
   /** The id of the transfer whose choice made this one count too. */
   countedFrom?: string;
+  /** For an expense shared with others. */
+  split?: TransactionSplit;
   logoText: string;
   logoColor: string;
+};
+
+export type TransactionSplit = {
+  /** The user's own part, as a positive amount. */
+  share: number;
+  /** Everyone sharing it equally, or undefined for a custom share. */
+  people?: number;
+  /** Also covers the merchant's other payments. */
+  always: boolean;
+  /** The id of the transaction whose split covers this one too. */
+  from?: string;
 };
 
 export type CategoryTotal = {
@@ -48,7 +61,10 @@ export type CategoryTotal = {
 
 export type MonthlySummary = {
   income: number;
+  /** Only the user's part of shared expenses. */
   spending: number;
+  /** What the user paid for other people. */
+  covered: number;
   net: number;
   previousSpending: number;
   changePercent: number;

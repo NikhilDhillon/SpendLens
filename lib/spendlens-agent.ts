@@ -13,6 +13,7 @@ import {
   transactionsForMonth,
 } from "@/lib/finance";
 import { monthOf } from "@/lib/months";
+import { ownAmount } from "@/lib/splits";
 import type { Account, Transaction } from "@/lib/types";
 
 export const SPENDLENS_MODEL = "openai/gpt-5.6-terra";
@@ -48,7 +49,7 @@ export function createSpendLensAgent(input: {
     tools: {
       getMonthlySummary: tool({
         description:
-          "Calculate settled income, spending, net cash flow, and month-over-month change.",
+          "Calculate settled income, spending, net cash flow, and month-over-month change. Spending is only the user's part of shared expenses; covered is what they paid for others.",
         inputSchema: monthSchema,
         execute: async ({ month }) =>
           calculateMonthlySummary(input.transactions, month, input.startDay),
@@ -83,7 +84,7 @@ export function createSpendLensAgent(input: {
             totals.set(
               transaction.merchant,
               (totals.get(transaction.merchant) ?? 0) -
-                transaction.amount,
+                ownAmount(transaction),
             );
           }
           return [...totals.entries()]
@@ -94,7 +95,7 @@ export function createSpendLensAgent(input: {
       }),
       findTransactions: tool({
         description:
-          "Search the user's transactions by merchant or statement description.",
+          "Search the user's transactions by merchant or statement description. For an expense shared with others, ownAmount is the user's part.",
         inputSchema: z.object({
           query: z.string().min(1).max(80),
           month: z.string().regex(/^\d{4}-\d{2}$/).optional(),
@@ -110,12 +111,13 @@ export function createSpendLensAgent(input: {
                   .includes(query.toLowerCase()),
             )
             .slice(0, 20)
-            .map(({ date, merchant, category, amount, status }) => ({
-              date,
-              merchant,
-              category,
-              amount,
-              status,
+            .map((transaction) => ({
+              date: transaction.date,
+              merchant: transaction.merchant,
+              category: transaction.category,
+              amount: transaction.amount,
+              ownAmount: ownAmount(transaction),
+              status: transaction.status,
             })),
       }),
       getAccountSummary: tool({

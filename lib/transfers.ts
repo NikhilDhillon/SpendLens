@@ -89,6 +89,11 @@ export function wording(description: string) {
     .join(" ");
 }
 
+/** Groups payments to one merchant, whatever the reference number. */
+export function merchantKey({ merchant }: { merchant: string }) {
+  return wording(merchant) || merchant.toLowerCase();
+}
+
 function isMonthsApart(a: string, b: string) {
   const [year, month, day] = a.split("-").map(Number);
   const [otherYear, otherMonth] = b.split("-").map(Number);

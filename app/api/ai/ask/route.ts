@@ -115,7 +115,7 @@ function toAccount(account: Row<"accounts">): Account {
 }
 
 function toTransaction(
-  transaction: Row<"transactions">,
+  transaction: Awaited<ReturnType<typeof listTransactions>>[number],
 ): Transaction {
   return {
     id: transaction.id,
@@ -127,6 +127,7 @@ function toTransaction(
     amount: transaction.amount,
     status: transaction.status as Transaction["status"],
     excluded: transaction.excluded,
+    split: transaction.split ?? undefined,
     logoText: transaction.logo_text,
     logoColor: transaction.logo_color,
   };

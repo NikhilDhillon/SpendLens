@@ -57,6 +57,7 @@ export async function GET() {
         excluded: transaction.excluded,
         transfer: transaction.transfer,
         countedFrom: transaction.counted_from ?? undefined,
+        split: transaction.split ?? undefined,
         logoText: transaction.logo_text,
         logoColor: transaction.logo_color,
       })),

@@ -1,5 +1,6 @@
 import { categoryColors } from "./demo-data";
 import { inMonthOfYear, monthOf, monthRange, previousMonth } from "./months";
+import { coveredAmount, ownAmount } from "./splits";
 import type {
   Account,
   CategoryTotal,
@@ -63,6 +64,10 @@ export function calculateMonthlySummary(
   const previousSpending = Math.abs(
     sum(previous.filter((transaction) => transaction.amount < 0)),
   );
+  const covered = current.reduce(
+    (total, transaction) => total + coveredAmount(transaction),
+    0,
+  );
   const changePercent =
     previousSpending > 0
       ? ((spending - previousSpending) / previousSpending) * 100
@@ -71,6 +76,7 @@ export function calculateMonthlySummary(
   return {
     income,
     spending,
+    covered,
     net: income - spending,
     previousSpending,
     changePercent,
@@ -97,7 +103,7 @@ export function categoryBreakdown(
         normalizeSpendingCategory(transaction.category) ?? "Misc";
       totals.set(
         category,
-        (totals.get(category) ?? 0) + Math.abs(transaction.amount),
+        (totals.get(category) ?? 0) + Math.abs(ownAmount(transaction)),
       );
     });
 
@@ -127,7 +133,7 @@ export function spendingTimeline(
     .forEach((transaction) => {
       daily.set(
         transaction.date,
-        (daily.get(transaction.date) ?? 0) + Math.abs(transaction.amount),
+        (daily.get(transaction.date) ?? 0) + Math.abs(ownAmount(transaction)),
       );
     });
 
@@ -168,7 +174,7 @@ export function answerFinancialQuestion(
     );
     const total = Math.abs(sum(subscriptions));
     return `You have ${subscriptions.length} subscription charges ${when}: ${subscriptions
-      .map((transaction) => `${transaction.merchant} (${formatCurrency(Math.abs(transaction.amount))})`)
+      .map((transaction) => `${transaction.merchant} (${formatCurrency(Math.abs(ownAmount(transaction)))})`)
       .join(" and ")}. Together they total ${formatCurrency(total)}.`;
   }
 
@@ -201,5 +207,5 @@ export function answerFinancialQuestion(
 }
 
 function sum(transactions: Transaction[]) {
-  return transactions.reduce((total, transaction) => total + transaction.amount, 0);
+  return transactions.reduce((total, transaction) => total + ownAmount(transaction), 0);
 }

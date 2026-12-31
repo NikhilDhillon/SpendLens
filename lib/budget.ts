@@ -1,4 +1,5 @@
-import { wording } from "./transfers.ts";
+import { ownAmount } from "./splits.ts";
+import { merchantKey } from "./transfers.ts";
 import type { Transaction } from "./types";
 
 /** Something paid every month, such as rent or a phone bill. */
@@ -38,6 +39,7 @@ type Spending = Pick<
   | "status"
   | "excluded"
   | "transfer"
+  | "split"
 >;
 
 export const MAX_FIXED_EXPENSES = 40;
@@ -87,7 +89,9 @@ export function budgetStatus(
         .map((item) => ({
           index,
           item,
-          difference: Math.abs(-item.amount - expense.amount),
+          difference: Math.min(
+            ...costs(item).map((cost) => Math.abs(cost - expense.amount)),
+          ),
         })),
     )
     // The closest amounts are paired up first. When several are equally close,
@@ -108,7 +112,7 @@ export function budgetStatus(
   const expenses = budget.fixedExpenses.map((expense, index) => {
     const item = paid.get(index);
     if (item) {
-      return { ...expense, paid: { date: item.date, amount: -item.amount } };
+      return { ...expense, paid: { date: item.date, amount: -ownAmount(item) } };
     }
     return expense.paidMonths?.includes(month)
       ? { ...expense, paid: { amount: expense.amount } }
@@ -121,7 +125,7 @@ export function budgetStatus(
   );
   const other = spending
     .filter((item) => !used.has(item))
-    .reduce((total, item) => total - item.amount, 0);
+    .reduce((total, item) => total - ownAmount(item), 0);
   return {
     fixed: cents(fixed),
     other: cents(other),
@@ -151,7 +155,7 @@ export function findFixedExpenses(
       return latest.map((item) => ({
         // Banks word every transfer alike, so its category says more.
         name: (item.transfer ? item.category : item.merchant).slice(0, 60),
-        amount: -item.amount,
+        amount: -ownAmount(item),
         match,
       }));
     });
@@ -194,9 +198,10 @@ function monthlyPayment(items: Spending[], today: string) {
 }
 
 function paysFor(item: Spending, expense: FixedExpense) {
-  const paid = -item.amount;
   // Unrelated transfers look the same, so their amounts must nearly agree.
-  const close = isClose(paid, expense.amount, item.transfer ? 0.1 : 0.5);
+  const close = costs(item).some((cost) =>
+    isClose(cost, expense.amount, item.transfer ? 0.1 : 0.5),
+  );
   if (expense.match) return close && merchantKey(item) === expense.match;
   const name = expense.name.trim().toLowerCase();
   const named =
@@ -204,7 +209,8 @@ function paysFor(item: Spending, expense: FixedExpense) {
     `${item.merchant} ${item.description}`.toLowerCase().includes(name);
   // A grocery trip can easily cost the same as a bill.
   const sameAmount =
-    cents(paid) === cents(expense.amount) && !EVERYDAY.has(item.category);
+    costs(item).some((cost) => cents(cost) === cents(expense.amount)) &&
+    !EVERYDAY.has(item.category);
   return (named && close) || sameAmount;
 }
 
@@ -212,8 +218,9 @@ function isSpending({ amount, status, excluded }: Spending) {
   return amount < 0 && status === "posted" && !excluded;
 }
 
-function merchantKey({ merchant }: Pick<Spending, "merchant">) {
-  return wording(merchant) || merchant.toLowerCase();
+/** A shared bill may be in the budget as the whole bill, or as one's part. */
+function costs(item: Spending) {
+  return [-item.amount, -ownAmount(item)];
 }
 
 function isClose(a: number, b: number, share: number) {

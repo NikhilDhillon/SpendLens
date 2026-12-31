@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "./types";
+import { applySplits } from "@/lib/splits";
 import { applyTransferChoices } from "@/lib/transfers";
 
 /** Supabase's default limit on the rows one request returns. */
@@ -53,10 +54,13 @@ export async function runAll<T>(
   }
 }
 
-/** A user's transactions, with their choices about transfers applied. */
+/** The API's code for a table that does not exist. */
+const MISSING_TABLE = "PGRST205";
+
+/** A user's transactions, with their choices about transfers and splits applied. */
 export async function listTransactions(userId: string) {
   const db = getDb();
-  const [transactions, choices] = await Promise.all([
+  const [transactions, choices, splits] = await Promise.all([
     runAll((from, to) =>
       db
         .from("transactions")
@@ -74,6 +78,18 @@ export async function listTransactions(userId: string) {
         .order("transaction_id")
         .range(from, to),
     ),
+    runAll(async (from, to) => {
+      const result = await db
+        .from("transaction_splits")
+        .select("transaction_id, people, my_share, always")
+        .eq("user_id", userId)
+        .order("transaction_id")
+        .range(from, to);
+      // Everything else should still load before the splits migration is run.
+      return result.error?.code === MISSING_TABLE
+        ? { data: [], error: null }
+        : result;
+    }),
   ]);
-  return applyTransferChoices(transactions, choices);
+  return applySplits(applyTransferChoices(transactions, choices), splits);
 }
