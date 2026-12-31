@@ -315,7 +315,7 @@ h1, h2, h3, p { margin: 0; }
 }
 .brand-mark-sm { width: 34px; height: 34px; border-radius: 11px; }
 .brand-lens { width: 15px; height: 15px; border-radius: 50%; border: 3px solid var(--plum-ink); }
-.brand-word { font: 600 25px/1 var(--f-display); letter-spacing: -0.01em; }
+.brand-word { font: 600 28px/1 var(--f-display); letter-spacing: -0.01em; }
 .brand-word span { color: var(--plum); }
 
 .pill-nav {
