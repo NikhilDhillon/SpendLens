@@ -503,6 +503,28 @@ h1, h2, h3, p { margin: 0; }
   background: var(--plum-soft); color: var(--plum);
 }
 
+/* ---------- loading ---------- */
+
+.loading-title { display: flex; align-items: center; gap: 14px; }
+.loading-ring {
+  flex: none; width: 30px; height: 30px; border-radius: 50%;
+  border: 4px solid var(--plum-soft); border-top-color: var(--plum);
+}
+.bone {
+  display: block; flex: none; max-width: 100%; border-radius: 8px;
+  background: color-mix(in srgb, var(--line) 80%, var(--line-2));
+  animation: breathe 1.6s ease-in-out infinite;
+}
+@keyframes breathe { 50% { opacity: 0.45; } }
+.bone-stack { display: flex; flex-direction: column; gap: 12px; }
+.bone-head { margin-bottom: 22px; }
+.bone-bar { height: 14px; margin-top: 28px; border-radius: var(--r-pill); }
+.bone-tile { height: 80px; border-radius: 20px; }
+.bone-logo { width: 44px; height: 44px; border-radius: 15px; }
+.bone-row { display: flex; align-items: center; gap: 14px; min-height: 72px; padding: 12px 8px; }
+.bone-row > div { display: flex; flex: 1; flex-direction: column; gap: 8px; min-width: 0; }
+.overview-grid .bone-row { padding-inline: 0; }
+
 /* ---------- transactions ---------- */
 
 .transaction-list { display: flex; flex-direction: column; }
@@ -963,6 +985,9 @@ button.expense-main:focus-visible .expense-mark svg { opacity: 1; }
   .hero-money { font-size: 44px; }
   .tile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .tile { gap: 10px; min-height: 64px; padding: 10px 12px; }
+  .bone-tile { height: 64px; }
+  .overview-heading .loading-title { gap: 12px; font-size: 26px; }
+  .loading-ring { width: 24px; height: 24px; border-width: 3px; }
   .tile-amount { font-size: 16px; }
   .category-focus-header { flex-wrap: wrap; }
   .category-focus-total { width: 100%; flex-direction: row; justify-content: space-between; align-items: baseline; }

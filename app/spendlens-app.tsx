@@ -976,26 +976,23 @@ function SpendLensShell({
 
       <main className="main-shell" id="main-content">
         <div className="page-content">
-          {loadState !== "ready" && view !== "settings" && (
-            <section className="empty-hero card" aria-live="polite">
-              {loadState === "loading" ? (
-                <p>Loading your accounts…</p>
-              ) : (
-                <>
-                  <h1>Your accounts didn&apos;t load</h1>
-                  <p>Nothing has been lost. Check your connection and try again.</p>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-lg"
-                    onClick={() => {
-                      setLoadState("loading");
-                      void loadFinancialData();
-                    }}
-                  >
-                    <RefreshCw size={18} /> Try again
-                  </button>
-                </>
-              )}
+          {loadState === "loading" && view !== "settings" && (
+            <LoadingView view={view} displayName={displayName} />
+          )}
+          {loadState === "failed" && view !== "settings" && (
+            <section className="empty-hero card" role="alert">
+              <h1>Your accounts didn&apos;t load</h1>
+              <p>Nothing has been lost. Check your connection and try again.</p>
+              <button
+                type="button"
+                className="btn btn-primary btn-lg"
+                onClick={() => {
+                  setLoadState("loading");
+                  void loadFinancialData();
+                }}
+              >
+                <RefreshCw size={18} /> Try again
+              </button>
             </section>
           )}
           {loadState === "ready" && view === "overview" && (
@@ -1475,6 +1472,97 @@ function TabBar({
         </button>
       ))}
     </nav>
+  );
+}
+
+/* ---------- loading ---------- */
+
+/** A grey bar standing in for text or a figure that hasn't loaded. */
+function Bone({ width, height }: { width: number | string; height: number }) {
+  return <span className="bone" style={{ width, height }} />;
+}
+
+function BoneRows({ count }: { count: number }) {
+  return Array.from({ length: count }, (_, index) => (
+    <div className="bone-row" key={index}>
+      <span className="bone bone-logo" />
+      <div>
+        <Bone width={index % 2 ? "46%" : "62%"} height={15} />
+        <Bone width={index % 2 ? "34%" : "28%"} height={12} />
+      </div>
+      <Bone width={68} height={18} />
+    </div>
+  ));
+}
+
+/** The page's outline, shown until the accounts arrive. */
+function LoadingView({
+  view,
+  displayName,
+}: {
+  view: View;
+  displayName: string;
+}) {
+  const overview = view === "overview";
+  return (
+    <div className={overview ? "overview" : undefined}>
+      <section className="page-heading overview-heading">
+        <div>
+          {overview && (
+            <p className="eyebrow eyebrow-plum">Good morning, {displayName}</p>
+          )}
+          <h1 className="loading-title" role="status">
+            <span className="loading-ring spin" aria-hidden="true" />
+            Loading your accounts…
+          </h1>
+        </div>
+      </section>
+
+      {overview ? (
+        <div className="overview-grid" aria-hidden="true">
+          <div className="card month-card">
+            <div className="month-figures">
+              <div className="bone-stack">
+                <Bone width={150} height={15} />
+                <Bone width="min(230px, 80%)" height={48} />
+                <Bone width="min(260px, 90%)" height={14} />
+              </div>
+              <div className="month-totals">
+                {[0, 1].map((item) => (
+                  <div className="bone-stack" key={item}>
+                    <Bone width="min(110px, 80%)" height={15} />
+                    <Bone width="min(160px, 95%)" height={34} />
+                  </div>
+                ))}
+              </div>
+            </div>
+            <span className="bone bone-bar" />
+          </div>
+          <div className="card payments-card">
+            <div className="bone-stack bone-head">
+              <Bone width={160} height={22} />
+              <Bone width="75%" height={13} />
+            </div>
+            <BoneRows count={3} />
+          </div>
+          <div className="card categories-card">
+            <div className="bone-stack bone-head">
+              <Bone width="min(240px, 80%)" height={22} />
+              <Bone width="min(280px, 90%)" height={13} />
+            </div>
+            <div className="tile-grid">
+              {Array.from({ length: 6 }, (_, index) => (
+                <span className="bone bone-tile" key={index} />
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="card list-card" aria-hidden="true">
+          <BoneRows count={7} />
+        </div>
+      )}
+    </div>
   );
 }
 
