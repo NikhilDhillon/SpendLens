@@ -539,7 +539,8 @@ h1, h2, h3, p { margin: 0; }
 }
 .transaction-row:hover { background: var(--sunk); }
 .transaction-row:hover::before, .transaction-row:hover + .transaction-row::before { opacity: 0; }
-.transaction-list.is-detailed .transaction-row { grid-template-columns: 44px minmax(0, 1fr) minmax(0, 220px) auto 18px; }
+/* Each row is its own grid: the amount needs a set width or it shifts the account column. */
+.transaction-list.is-detailed .transaction-row { grid-template-columns: 44px minmax(0, 1fr) minmax(0, 220px) minmax(120px, auto) 18px; }
 .merchant-logo {
   display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%;
   color: #fff; font: 600 14px/1 var(--f-display); flex: none;
